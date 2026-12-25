@@ -1,0 +1,330 @@
+import { clamp, lerp, approach } from './math.js';
+import { CHEST, lift, MOVE, spotOf, windAt } from './course.js';
+
+export const RULES = 'windride-1';
+export const PETALS = 3;
+export const PETAL_EVERY = 90;          // light needed to regrow a lost petal
+export const TRAVELER = Object.freeze({
+  aerin: { lean: 1, wind: 1, glide: 1, leap: 1 },
+  lyra: { lean: .96, wind: .84, glide: .80, leap: 1 },
+  faye: { lean: 1.16, wind: 1.04, glide: 1.04, leap: 1.05 },
+});
+export const POINTS = Object.freeze({ mote: 10, feather: 500, ride: 120, perfect: 100, close: 60, gate: 150, save: 80, petal: 250, surge: 150 });
+export const TEETER = .62;              // seconds to lean back in from the edge
+
+/**
+ * Fixed-step, deterministic run. Input is { lean: -1..1, leap: held? } per step.
+ * Nothing here knows about the screen, sound or real time.
+ */
+export class Run {
+  constructor(course, { traveler = 'aerin', petals = PETALS, relaxed = false, lessons = null } = {}) {
+    this.course = course; this.traits = TRAVELER[traveler] || TRAVELER.aerin; this.travelerId = traveler;
+    this.relaxed = relaxed; this.pace = relaxed ? .84 : 1; this.kerb = relaxed ? 1.4 : course.kerb;
+    this.steps = 0; this.time = 0; this.carry = 0; this.phase = 'run'; this.timer = 0; this.events = [];
+    this.s = 0; this.v = course.speedAt(0) * .55; this.x = 0; this.vx = 0; this.y = 0; this.vy = 0;
+    this.lean = 0; this.leanV = 0; this.grounded = true; this.air = 0; this.gliding = false; this.edgeFall = false; this.sailing = false;
+    this.sinceFloor = 0; this.leapWish = 0; this.leapHeld = false; this.leapt = false; this.windForce = 0; this.zone = null; this.floor = null;
+    this.ride = 0; this.rideScore = 0; this.rideTime = 0; this.surge = 0; this.inDraft = false; this.teeter = 0; this.teeterSide = 0; this.saveRest = 0; this.stagger = 0; this.guard = 0;
+    this.flow = 0; this.idle = 0; this.score = 0; this.light = 0; this.regionLight = 0; this.regrow = 0; this.regrown = 0; this.petals = petals; this.maxPetals = petals;
+    this.feathers = []; this.falls = 0; this.bumps = 0; this.perfects = 0; this.rides = 0; this.ridden = 0; this.closeCalls = 0; this.bestMult = 1; this.chain = 0; this.bestChain = 0; this.chainTimer = 0;
+    this.cursor = { mote: 0, prompt: 0, mark: 0, floor: 0 }; this.passed = new Set();
+    this.lessons = lessons; this.slow = 1; this.lesson = null; this.waited = 0; this.glided = 0; this.result = null;
+  }
+  get multiplier() { return 1 + Math.min(4, Math.floor(this.flow * 5 + 1e-9)); }
+  get progress() { return this.course.endless ? 0 : clamp(this.s / this.course.length); }
+  get restored() { return this.course.endless ? clamp(this.regionLight / 95) : clamp(this.light / (this.course.maxLight * .92)); }
+  /** On the endless path every new petal takes more light than the last. */
+  get petalCost() { return PETAL_EVERY + (this.course.endless ? 80 * this.regrown : 0); }
+  get reach() { return .72 + .5 * this.flow + (this.surge > 0 ? .4 : 0); }
+  emit(type, data = {}) { this.events.push({ type, ...data }); }
+  drain() { const e = this.events; this.events = []; return e; }
+
+  // --- ground queries --------------------------------------------------------
+  shift(f) { return f.sway ? Math.sin(this.time * f.sway.freq + f.sway.phase) * f.sway.amp : 0; }
+  slope(f) { return f?.tilt ? Math.sin(this.time * f.tilt.freq + f.tilt.phase) * f.tilt.amp : 0; }
+  *under(s) {
+    const list = this.course.floors, c = this.cursor;
+    while (c.floor < list.length && list[c.floor].b < this.s - 60) c.floor++;
+    for (let i = c.floor; i < list.length && list[i].a <= s; i++) if (list[i].b >= s) yield list[i];
+  }
+  floorAt(s, x, slack = 0) {
+    let best = null, bestGap = Infinity;
+    for (const f of this.under(s)) { const gap = Math.abs(x - f.x - this.shift(f)) - f.w / 2; if (gap <= slack && gap < bestGap) { best = f; bestGap = gap; } }
+    return best;
+  }
+  nearestFloor(s, x) {
+    let best = null, gap = Infinity;
+    for (const f of this.under(s)) { const d = Math.abs(x - f.x - this.shift(f)) - f.w / 2; if (d < gap) { gap = d; best = f; } }
+    return best;
+  }
+
+  // --- clock -----------------------------------------------------------------
+  tick(delta, input) {
+    if (!(delta > 0)) return;
+    // Time leans in with you: a lesson waits, and the edge gives a heartbeat more.
+    this.carry += Math.min(delta, .1) * this.pace * this.slow * (this.teeter > 0 ? .72 : 1);
+    while (this.carry >= MOVE.step - 1e-9 && this.phase !== 'over') { this.step(input); this.carry -= MOVE.step; }
+  }
+  step(input) {
+    const dt = MOVE.step; this.steps++; this.time = this.steps * dt; this.timer += dt; this.course.ensure(this.s);
+    const held = !!input.leap, pressed = held && !this.leapHeld; this.leapHeld = held;
+    this.leapWish = pressed ? MOVE.buffer : Math.max(0, this.leapWish - dt);
+    if (this.phase === 'run') this.move(clamp(input.lean || 0, -1, 1), held, pressed, dt);
+    else if (this.phase === 'lost') this.fallStep(dt);
+    else if (this.phase === 'finish') this.finishStep(dt);
+  }
+
+  move(steer, held, pressed, dt) {
+    const c = this.course, t = this.traits;
+    this.guard = Math.max(0, this.guard - dt); this.stagger = Math.max(0, this.stagger - dt); this.saveRest = Math.max(0, this.saveRest - dt); this.surge = Math.max(0, this.surge - dt);
+    this.teach(steer, held, pressed);
+    // Wind: leaning into it holds you, rides it and feeds the flow.
+    const w = windAt(c, this.s); this.zone = w?.zone || null;
+    const force = (w ? w.force : 0) * t.wind; this.windForce = force;
+    let target = steer * MOVE.leanMax;
+    if (force && steer * force < 0) target = -Math.sign(force) * windwardLean(force) * Math.abs(steer) - force * 1.5 / (MOVE.leanSpring * t.lean);
+    if (this.stagger > 0) target *= .55;
+    this.leanV += ((target - this.lean) * MOVE.leanSpring * t.lean - this.leanV * MOVE.leanDamp + force * 1.5) * dt;
+    this.lean = clamp(this.lean + this.leanV * dt, -.95, .95);
+
+    const floor = this.floor = this.grounded ? this.floorAt(this.s, this.x, .02) : null;
+    let push = MOVE.leanAccel * t.lean * Math.sin(this.lean) * (this.grounded ? 1 : .74) + force * (this.grounded ? 1 : .8);
+    if (floor) {
+      push += Math.sin(this.slope(floor)) * 10;
+      if (floor.sway) this.x += Math.cos(this.time * floor.sway.freq + floor.sway.phase) * floor.sway.amp * floor.sway.freq * dt;
+      if (this.kerb) {      // a soft kerb for first steps and gentle mode: it slows, never steers for you
+        const side = this.x - floor.x - this.shift(floor), spare = floor.w / 2 - Math.abs(side);
+        if (spare < .5 && this.vx * side > 0) push -= Math.sign(side) * (.5 - spare) * 44 * this.kerb;
+      }
+    }
+    this.vx += (push - MOVE.drag * this.vx) * dt;
+
+    this.rideWind(force, dt);
+    const speed = c.speedAt(this.s) * (1 + MOVE.flowSpeed * this.flow) * (this.stagger > 0 ? .62 : 1) * (this.gliding ? 1.06 : 1) + this.ride * 1.3 + (this.surge > 0 ? 2 : 0);
+    this.v = approach(this.v, speed, this.stagger > 0 ? 9 : 2.6, dt);
+
+    const before = this.s; this.s += this.v * dt; this.x += this.vx * dt;
+    this.vertical(held, dt);
+    if (this.phase !== 'run') return;
+    this.gather(before); this.encounter(before);
+    // Flow fades when nothing happens; five steps drive the multiplier.
+    this.idle += dt; this.chainTimer -= dt; if (this.chainTimer <= 0) this.chain = 0;
+    if (this.idle > 1.1) this.flow = Math.max(0, this.flow - .035 * dt * (1 + this.flow * 2));
+    this.bestMult = Math.max(this.bestMult, this.multiplier);
+    if (this.s >= c.length) this.arrive();
+  }
+
+  vertical(held, dt) {
+    const c = this.course, g = c.g, t = this.traits;
+    const draft = c.drafts.find((d) => this.s >= d.a && this.s <= d.b && Math.abs(this.x - d.x) < d.r + .5);
+    if (this.grounded) {
+      if (this.floorAt(this.s, this.x)) { this.sinceFloor = 0; this.teeter = Math.max(0, this.teeter - dt * 2); }
+      else {
+        const near = this.nearestFloor(this.s, this.x);
+        if (near && this.sinceFloor === 0) this.balance(near, dt);
+        else this.sinceFloor += dt;
+      }
+      if (this.grounded && this.leapWish > 0) this.leap();
+      else if (this.sinceFloor >= MOVE.coyote) { this.grounded = false; this.vy = -.6; this.air = 0; this.leapt = false; this.teeter = 0; }
+      if (draft && this.grounded) { this.grounded = false; this.vy = 2.4; this.air = 0; this.leapt = false; this.teeter = 0; }
+      if (this.grounded) { this.y = 0; this.inDraft = false; this.gliding = false; return; }
+    }
+    this.air += dt;
+    if (draft && !this.edgeFall) {
+      if (!this.inDraft) { this.inDraft = this.sailing = true; this.draftAt = { s: this.s, y: this.y }; this.emit('draft'); this.gain(.08); }
+      // The column always carries you to its top, however fast you ride through it.
+      const from = this.draftAt, len = Math.max(1, draft.b - from.s), u = clamp((this.s - from.s) / len), climb = Math.max(0, draft.top - from.y);
+      this.vy = approach(this.vy, climb * 6 * u * (1 - u) / len * this.v + (from.y + climb * lift(u) - this.y) * 7, 16, dt);
+      this.x += (draft.x - this.x) * 1.3 * dt; this.gliding = true;
+    } else {
+      this.inDraft = false;
+      const fall = MOVE.glideFall * t.glide * Math.sqrt(c.gravity) * (this.sailing ? MOVE.sail : 1);   // warm air stays in the cloak for a while
+      if (!held && this.vy > 2.2 && this.leapt) this.vy -= g * 1.5 * dt;   // short tap, short hop
+      const glide = held && this.vy < 0 && !this.edgeFall; if (!glide || this.vy > -fall) this.vy -= g * dt;
+      if (glide && !this.gliding) this.emit('glide');
+      if (glide && this.vy < -fall) this.vy = approach(this.vy, -fall, 16, dt);
+      this.gliding = glide;
+    }
+    const was = this.y; this.y += this.vy * dt;
+    if (this.y <= 0 && this.vy <= 0 && was > -.55 && !this.edgeFall && this.floorAt(this.s, this.x, .10)) { this.land(); return; }
+    if (this.y < -1.1) this.lose();
+  }
+  /** Over the side: a moment on tiptoe to lean back in. */
+  balance(near, dt) {
+    const mid = near.x + this.shift(near), side = Math.sign(this.x - mid), edge = mid + side * near.w / 2;
+    if (!this.teeter) this.emit('teeter', { side });
+    this.teeter += dt; this.teeterSide = side; this.x = side * Math.min(side * this.x, side * edge + .16); this.vx *= Math.exp(-7 * dt);
+    if (side * this.lean < -.08) {
+      this.x -= side * 1.9 * dt;
+      if (side * (this.x - edge) <= 0) {
+        if (this.teeter > .16 && this.saveRest <= 0) { this.gain(.05); this.points(POINTS.save, 'save'); this.saveRest = 5; }
+        this.teeter = 0;
+      }
+    }
+    if (this.teeter > TEETER * (this.relaxed ? 2 : 1)) { this.grounded = false; this.vy = -.5; this.vx = side * 2.2; this.leapt = false; this.teeter = 0; this.edgeFall = true; this.air = 0; }
+  }
+  leap() {
+    this.vy = MOVE.leap * this.traits.leap; this.grounded = false; this.leapWish = 0; this.air = 0; this.leapt = true; this.teeter = 0; this.sinceFloor = 0;
+    this.gliding = false; this.emit('leap'); if (this.lessons) this.lessons.leap = true;
+  }
+  land() {
+    const speed = -this.vy, long = this.air; this.y = 0; this.vy = 0; this.grounded = true; this.gliding = false; this.sinceFloor = 0; this.inDraft = this.sailing = false;
+    const perfect = long > .32 && Math.abs(this.lean) < .17 && this.leapt;
+    this.emit('land', { speed, perfect, air: long });
+    if (perfect) { this.perfects++; this.gain(.07); this.points(POINTS.perfect, 'perfect'); }
+  }
+
+  rideWind(force, dt) {
+    const eq = force ? balanceLean(force) : 0, against = -Math.sign(force) * this.lean;
+    if (Math.abs(force) > 1.5 && against > eq * .45 && this.stagger <= 0) {
+      const off = Math.abs(against - eq) / eq, q = off < .34 ? 1 : clamp(1 - (off - .34) * 1.1, .35, 1);
+      if (!this.rideTime) this.emit('ride');
+      this.ride = approach(this.ride, q, 7, dt); this.rideTime += dt; this.ridden += dt; this.idle = 0;
+      this.gain(.21 * q * dt);
+      const p = POINTS.ride * q * this.multiplier * dt; this.score += p; this.rideScore += p;
+      if (this.lessons) this.lessons.ride = (this.lessons.ride || 0) + dt;
+    } else this.ride = approach(this.ride, 0, 5, dt);
+    if (this.rideTime && !this.zone) {       // the river ends: what you gathered flings you on
+      const points = Math.round(this.rideScore), time = this.rideTime; this.rideTime = 0; this.rideScore = 0;
+      if (time > 1) { this.rides++; this.surge = 1.3; this.points(POINTS.surge, 'surge', { ride: points, time }); }
+    }
+  }
+
+  gain(amount) { this.idle = 0; const m = this.multiplier; this.flow = clamp(this.flow + amount); if (this.multiplier > m) this.emit('mult', { value: this.multiplier }); }
+  points(base, kind, data = {}) { const p = base * this.multiplier; this.score += p; this.emit(kind, { points: p, ...data }); }
+
+  gather(before) {
+    const c = this.course, y = this.y + CHEST, r = this.reach, look = this.s + r * .8;
+    while (this.cursor.mote < c.motes.length && c.motes[this.cursor.mote].s < before - 1.4) this.cursor.mote++;
+    for (let i = this.cursor.mote; i < c.motes.length; i++) {
+      const m = c.motes[i]; if (m.s > look) break; if (this.passed.has(m)) continue;
+      if (Math.hypot(m.x - this.x, (m.y - y) * .78, Math.max(0, this.s - m.s) * .8) < r) {
+        this.passed.add(m); this.light++; this.regionLight++; this.chain++; this.bestChain = Math.max(this.bestChain, this.chain); this.chainTimer = 1.3; this.gain(.011);
+        this.score += POINTS.mote * this.multiplier; this.emit('mote', { x: m.x, y: m.y, s: m.s, chain: this.chain });
+        if (this.petals < this.maxPetals && ++this.regrow >= this.petalCost) { this.regrow = 0; this.regrown++; this.petals++; this.emit('petal', { petals: this.petals }); }
+      }
+    }
+    for (const f of c.feathers) {
+      if (f.s > look) break; if (f.s < before - 1.4 || this.passed.has(f)) continue;
+      if (Math.hypot(f.x - this.x, f.y - y) < r + .25) { this.passed.add(f); this.feathers.push(f.i); this.gain(.12); this.points(POINTS.feather, 'feather', { x: f.x, y: f.y, s: f.s, index: f.i, count: this.feathers.length }); }
+    }
+  }
+  encounter(before) {
+    const c = this.course;
+    for (const g of c.gates) {
+      if (g.s > this.s) break; if (g.s <= before || this.passed.has(g)) continue; this.passed.add(g);
+      const off = Math.abs(this.x - g.x);
+      if (off < .74) { this.gain(.10); this.points(POINTS.gate, 'gate', { x: g.x }); }
+      else if (off < 1.06 && this.y < 2.2) this.bump(Math.sign(this.x - g.x) || 1, 'gate');
+    }
+    for (const o of c.obstacles) {
+      if (o.s > this.s) break; if (o.s <= before || this.passed.has(o)) continue; this.passed.add(o);
+      const x = spotOf(o, 0); let free;            // metres of air between you and it
+      if (o.type === 'branch') free = this.y > 2.3 ? this.y - 2.3 : -(o.side * (this.x - o.x) + .04);
+      else if (o.type === 'bird') free = this.y > 1.3 ? this.y - 1.3 : Math.abs(this.x - x) - .55;
+      else free = this.y > 1 ? this.y - 1 : Math.abs(this.x - x) - .60;
+      if (free < 0) this.bump(o.type === 'branch' ? -o.side : Math.sign(this.x - x) || (this.x > 0 ? -1 : 1), o.type);
+      else if (free < .5) { this.closeCalls++; this.gain(.05); this.points(POINTS.close, 'close'); }
+    }
+  }
+  bump(side, what) {
+    if (this.guard > 0) return;
+    this.bumps++; this.stagger = .55; this.guard = .9; this.surge = 0; this.flow = Math.max(0, this.flow - .30); this.chain = 0; this.vx = side * 2.1; this.leanV += side * 3.2;
+    if (this.grounded) this.v *= .55; this.emit('bump', { what, side });
+  }
+
+  // --- falling and being caught ------------------------------------------------
+  lose() {
+    this.phase = 'lost'; this.timer = 0; this.falls++; if (!this.relaxed) this.petals--; this.regrow = 0; this.chain = 0; this.flow = Math.max(0, this.flow - .6);
+    this.ride = 0; this.rideTime = 0; this.rideScore = 0; this.surge = 0; this.gliding = false; this.edgeFall = false; this.teeter = 0; this.lostAt = this.s; this.lostX = this.x; this.side = Math.sign(this.x) || 1; this.spouted = false;
+    this.emit('fall', { petals: this.petals, side: this.side });
+  }
+  /** Solid ground before the place you fell, with room to run. */
+  safeSpot() {
+    let best = null;
+    for (const f of this.course.floors) {
+      if (f.a > this.lostAt - 1) break; if (f.b - f.a < 13.5 || f.w < 1.1) continue;
+      const s = clamp(this.lostAt - 13, f.a + .5, f.b - 13);   // more than a second of path before the next edge
+      if (!best || s > best.s) best = { s, x: f.x, floor: f };
+    }
+    return best || { s: 1, x: 0 };
+  }
+  fallStep(dt) {
+    const t = this.timer;
+    if (t < 1.5) {
+      this.vy = Math.max(-9, this.vy - 14 * dt); this.y = Math.max(-4.6, this.y + this.vy * dt); this.v = approach(this.v, 1.2, 3, dt); this.s += this.v * dt;
+      this.x += this.side * 1.1 * dt; this.lean = approach(this.lean, this.side * .5, 3, dt); return;
+    }
+    if (this.petals <= 0) { if (t > 2) this.close(false); return; }
+    if (!this.spouted) {                      // the cloud whale returns you to the path
+      this.spouted = true; this.back = this.safeSpot(); this.from = { s: this.s, x: this.x }; this.emit('spout', { s: this.back.s });
+    }
+    const u = clamp((t - 1.5) / .8);
+    this.s = lerp(this.from.s, this.back.s, u * u * (3 - 2 * u)); this.x = lerp(this.from.x, this.back.x, u); this.y = lerp(-4.6, .35, u) + Math.sin(u * Math.PI) * 2.5; this.lean = approach(this.lean, 0, 6, dt);
+    if (u >= 1) {
+      this.phase = 'run'; this.vy = 0; this.vx = 0; this.v = this.course.speedAt(this.s) * .6; this.grounded = false; this.air = 0; this.leapt = false; this.guard = 1.8; this.leanV = 0;
+      if (this.back.floor) this.x = this.back.x + this.shift(this.back.floor);
+      this.rewind(); this.emit('caught');
+    }
+  }
+  /** Things ahead of the return point can be met again; gathered light stays gathered. */
+  rewind() {
+    const c = this.course; this.cursor.mote = 0;
+    for (const list of [c.gates, c.obstacles]) for (const o of list) if (o.s > this.s + 3) this.passed.delete(o);
+  }
+
+  arrive() {
+    this.phase = 'finish'; this.timer = 0; this.points(POINTS.petal * this.petals, 'finish', { petals: this.petals });
+  }
+  finishStep(dt) {
+    this.v = approach(this.v, 0, 2.1, dt); this.s += this.v * dt; this.x = approach(this.x, this.course.x, 2.4, dt); this.vx = 0;
+    this.lean = approach(this.lean, 0, 6, dt); this.ride = approach(this.ride, 0, 3, dt);
+    if (this.y > 0) { this.vy = Math.max(this.vy - this.course.g * dt, -2.4); this.y = Math.max(0, this.y + this.vy * dt); this.gliding = this.y > 0; }
+    else { this.y = 0; this.vy = 0; this.grounded = true; this.gliding = false; }
+    if (this.timer > 3.6) this.close(true);
+  }
+  close(won) {
+    if (this.phase === 'over') return; this.phase = 'over';
+    const c = this.course, light = c.endless ? 0 : clamp(this.light / c.maxLight), stars = won ? 1 + (light >= .62) + (light >= .8 && this.falls === 0) : 0;
+    this.result = Object.freeze({ won, score: Math.round(this.score), light: this.light, maxLight: c.endless ? 0 : c.maxLight, share: light, stars, falls: this.falls, bumps: this.bumps,
+      feathers: [...new Set(this.feathers)].sort((a, b) => a - b), featherCount: c.endless ? 0 : c.feathers.length, petals: this.petals, bestMult: this.bestMult, bestChain: this.bestChain, perfects: this.perfects, rides: this.rides, ridden: this.ridden, closeCalls: this.closeCalls,
+      distance: Math.floor(this.s), seconds: this.time, traveler: this.travelerId, relaxed: this.relaxed, rules: RULES });
+    this.emit('over', { won });
+  }
+  abandon() { this.close(false); }
+
+  // --- first steps: the world waits until each verb has been tried -------------
+  teach(steer, held, pressed) {
+    const c = this.course;
+    while (this.cursor.prompt < c.prompts.length && c.prompts[this.cursor.prompt].s <= this.s) this.emit('prompt', { id: c.prompts[this.cursor.prompt++].id });
+    while (this.cursor.mark < c.marks.length && c.marks[this.cursor.mark].s <= this.s) {
+      const id = c.marks[this.cursor.mark++].id; if (id.startsWith('sky:')) this.regionLight = 0; this.emit('mark', { id });
+    }
+    const L = this.lessons; if (!L) return;
+    if (steer) L.lean = true;
+    let slow = 1;
+    if (this.grounded && !this.zone) {
+      const edge = this.edgeAhead(3.4);
+      if (edge && (!L.leap || (edge.len > 6.4 && !L.glide))) {
+        slow = clamp(edge.d / 3.4, .07, 1); this.lesson = edge.len > 6.4 ? 'glide' : 'leap';
+        if (edge.d < .28 && !pressed && ++this.waited > 40) { this.leapWish = MOVE.buffer; this.waited = 0; }
+      }
+    } else if (!this.grounded && this.lesson === 'glide' && !L.glide) {
+      if (held && this.gliding) { this.glided += MOVE.step; if (this.glided > .4) L.glide = true; }
+      else if (this.vy < 0 && this.y > .3) slow = .14;
+    }
+    if (slow === 1 && this.grounded) this.lesson = null;
+    this.slow = slow;
+  }
+  /** Distance to the end of the ground you stand on, and how wide the gap is. */
+  edgeAhead(range) {
+    const f = this.floorAt(this.s, this.x, .1); if (!f || f.b - this.s > range) return null;
+    if (this.course.drafts.some((d) => d.a < f.b + 1 && d.b > f.b)) return null;
+    const next = this.course.floors.find((n) => n.b > f.b + .01); if (!next) return null;
+    const len = next.a - f.b; return len < .5 ? null : { d: f.b - this.s, len };
+  }
+}
+/** The lean that exactly holds you against a wind. */
+export const balanceLean = (force) => Math.asin(clamp(Math.abs(force) / MOVE.leanAccel, 0, .8));
+/** Full steering against the wind: a little more lean than balance, so you gain ground slowly. */
+export const windwardLean = (force) => Math.asin(clamp((Math.abs(force) + 3.2) / MOVE.leanAccel, 0, .8));
