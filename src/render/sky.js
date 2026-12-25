@@ -100,6 +100,7 @@ class Clouds {
     // back to front, so the banks blend without sorting
     for (let j = 0; j < n; j++) {
       const k = first + (n - 1 - j), s = k * this.step, side = k % 2 ? -1 : 1, out = k % 5 === 0, x = side * (out ? 15 + hash(k) * 26 : 1.5 + hash(k) * 15);
+      if (k % 3 === 0 && view.course.skies.some((q) => s > q.a + 25 && s < q.b - 10)) { view.route.place(s, side * (6.5 + hash(k) * 9), -1 + hash(k + 3) * 12, this.v); this.place.setXYZW(j, this.v.x, this.v.y, this.v.z, 6 + hash(k + 11) * 7); this.look.setXYZ(j, hash(k + 21), hash(k + 31), hash(k + 41)); continue; }      // wisps to fly past
       view.route.place(Math.max(-20, s), x + (view.calm ? 0 : Math.sin(view.time * .1 + k) * .8), out ? -3.5 + hash(k + 3) * 4.5 : -7.5 - hash(k + 3) * 6, this.v);
       this.place.setXYZW(j, this.v.x, this.v.y, this.v.z, 13 + hash(k + 11) * 15); this.look.setXYZ(j, hash(k + 21), hash(k + 31), hash(k + 41));
     }

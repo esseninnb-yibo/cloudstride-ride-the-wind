@@ -1,30 +1,45 @@
 # Cloudstride: Ride the Wind
 
-[![A traveler in a green cloak looks along a narrow stone road that winds towards floating gardens](assets/cover.jpg)](https://yibo.work/)
+[![A traveler in a green cloak spreads their arms on a stone road that winds towards floating gardens](assets/cover.jpg)](https://yibo.work/)
 
 **[Play it in your browser](https://yibo.work/)**. Phone, tablet or computer, free, nothing to install. English and Chinese.
 
-The wind is not your enemy. Lean into it and it carries you. Follow the last light along narrow skyways and paint six pale worlds back into colour.
+Spread your arms. You are the glider.
+
+The wind is not your enemy. Lean into it and it carries you. Follow the last light along narrow skyways, sail where there is no road at all, and paint six pale worlds back into colour.
+
+## Play with your body
+
+Choose **Play with your body** on the title page and stand in front of a camera. Lean, and the traveler leans. Open your arms, and they take off; keep them open to glide. Sitting works too, and so does a single hand.
+
+- Every page can be read and used from two metres away, so you never have to walk back to the computer: lean to choose, hold your arms open to press.
+- At the finish you strike a pose, and it becomes a constellation.
+- The picture is read on your own device. It is never stored or sent anywhere.
 
 ## How to play
 
 | | Lean | Leap and glide |
 |---|---|---|
+| Camera, whole body | lean your body | open your arms, keep them open to glide |
+| Camera, one hand | tilt your hand | open your hand, keep it open to glide |
 | Touch | drag a thumb left or right | tap or flick up, keep holding to glide |
 | Keyboard | `A` `D` or `←` `→` | `Space`, `W` or `↑`, hold to glide |
 | Mouse | move left or right | press, hold to glide |
 | Gamepad | left stick | `A` or right trigger, hold to glide |
-| Camera, whole body | lean your body | open your arms, keep them open to glide |
-| Camera, one hand | tilt your hand | open your hand, keep it open to glide |
 
 - **Follow the light.** It marks the best line and brings the colours back.
 - **Ride the wind.** When a gust comes, lean until you are in the golden part of the arc.
 - **Keep the flow.** Riding the wind, soft landings and close calls raise your multiplier up to ×5.
 - **Mind your petals.** You have three. A fall costs one, and enough light grows one back.
 
-**Play with your body** is on the title page. Stand or sit in front of a camera, try each move once and set off. The picture is read on your own device and is never stored or sent anywhere.
+## What is in it
 
-There are six skyways of 45 to 75 seconds, a new endless Windway every day that is the same for everyone, and challenge links: a friend opens your link and races your recorded flight.
+- **Six skyways** of 45 to 75 seconds. Each world brings something new: rivers of wind, arches, swaying bridges, tilting ground, low gravity.
+- **Six flights** without any ground, only wind, rings and rock spires: one above every world.
+- **Play together**, two to four people on one device. Everyone flies the same sky in turn, and whoever flew before you comes along as a light, or as a figure made of stars when you play with your bodies.
+- **The Windway of the Day**, endless, new every day and the same for everyone.
+- **Challenge links**: a friend opens your link and races your recorded flight.
+- A gentle mode, and a setting for less motion.
 
 ## How it is made
 
@@ -45,4 +60,8 @@ Any static web server will do. For example, run `python -m http.server 8000` in 
 
 ---
 
-**中文**：[点这里直接玩](https://yibo.work/)，手机和电脑都可以，不用安装。迎着风倾斜，风就会带着你走；跟着光跑，把六个褪色的世界重新染上颜色。手机上单指左右拖是倾斜，点一下或上滑是跳，不松手就滑翔。也可以点“用身体玩”，站在摄像头前倾斜身体、张开双臂来玩；画面只在你的设备里识别，不保存、不上传。
+**中文**：[点这里直接玩](https://yibo.work/)，手机和电脑都可以，不用安装。点“用身体玩”，站到摄像头前：身体倾斜就转向，张开双臂就起飞，一直张着就滑翔。站在两米外也看得清，从头到尾不用碰电脑。画面只在你的设备里识别，不保存、不上传。
+
+迎着风倾斜，风就会带着你走；跟着光，把六个褪色的世界重新染上颜色。一共六条云路、六场没有路的滑翔，还有每天一条的无尽风路。点“一起玩”，2 到 4 个人可以轮流飞同一段天空，先飞的人会变成星星陪你飞。
+
+不用摄像头也能玩。手机上单指左右拖是倾斜，点一下或上滑是跳，不松手就滑翔；电脑上用 A、D 和空格。

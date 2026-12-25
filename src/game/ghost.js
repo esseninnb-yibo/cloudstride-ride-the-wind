@@ -30,7 +30,7 @@ export class Ghost {
 /** #c=version.kind.seed-or-level.traveler.score.name.path */
 export function challengeLink(base, { kind, id, traveler, score, name, path }) { return `${base.split('#')[0]}#c=${[VERSION, kind, id, traveler, score, encodeURIComponent(name || '').replace(/\./g, '%2E'), path].join('.')}`; }
 export function readChallenge(hash) {
-  const m = /[#&]c=([^&]+)/.exec(hash || ''); if (!m || m[1].length > 12000) return null; const [v, kind, id, traveler, score, name, path] = m[1].split('.'); if (+v !== VERSION || !['s', 'w'].includes(kind) || !/^\d{1,7}$/.test(id) || !/^\d{1,8}$/.test(score) || !/^[\w-]+$/.test(path || '')) return null; if (kind === 's' && +id > 5) return null;
+  const m = /[#&]c=([^&]+)/.exec(hash || ''); if (!m || m[1].length > 12000) return null; const [v, kind, id, traveler, score, name, path] = m[1].split('.'); if (+v !== VERSION || !['s', 'f', 'w'].includes(kind) || !/^\d{1,7}$/.test(id) || !/^\d{1,8}$/.test(score) || !/^[\w-]+$/.test(path || '')) return null; if (kind !== 'w' && +id > 5) return null;
   let who = ''; try { who = decodeURIComponent(name).replace(/[<>&"'\p{C}]/gu, '').trim().slice(0, 16); } catch { /* unnamed */ } const ghost = new Ghost(path, who, +score); if (ghost.points.length < 8) return null;
   return { kind, id: +id, traveler: ['aerin', 'lyra', 'faye'].includes(traveler) ? traveler : 'aerin', score: +score, name: who, ghost };
 }

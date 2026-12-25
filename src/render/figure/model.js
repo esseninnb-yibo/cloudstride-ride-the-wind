@@ -1,7 +1,7 @@
 import * as T from '../../../vendor/three.module.js';
 import { OUT, PAINT, painted } from '../paint.js';
 import { Tail } from './soft.js';
-import { approach, clamp } from '../../core/math.js';
+import { approach, clamp, lerp } from '../../core/math.js';
 // The sculpted travelers. tools/figure/build.py makes their files: one mesh on 23 bones, and for every limb "no rotation" means hanging straight down.
 
 const kept = new Map(), loader = new T.TextureLoader(), CROWN = .175;
@@ -67,18 +67,18 @@ function sculpt(t, config, { info, geometry, map }) {
   return {
     cape: { ...cut, top, limbs: [0, 1].flatMap((i) => [[t.arms[i], t.elbows[i], info.sleeves[0]], [t.elbows[i], t.wrists[i], info.sleeves[1]]]), relief: info.relief, from: pins[8][2], seat, grip: Math.round(.52 / cut.length * 12) },
     move(o, st, W, sq, dt, phase) {
-      const crouch = Math.max(0, sq), run = W.run, lean = st.lean, twist = o[1] * run, beat = Math.cos(phase) * run, gale = clamp(st.speed / 12) * (st.calm ? .25 : 1), arch = W.glide * .30 + W.fall * .10 + W.cheer * .10 - W.ride * .16 - W.leap * .10 - crouch * .25 + Math.sin(st.time * 1.7) * .012;
-      body.rotation.set(o[0], o[1], -lean * (1 - .25 * W.glide), 'ZYX'); body.position.y = o[2] - crouch * .16; body.scale.set(1 + sq * .05, 1 - sq * .06, 1 + sq * .05);
+      const crouch = Math.max(0, sq), run = W.run, lean = st.lean, twist = o[1] * run, beat = Math.cos(phase) * run, gale = clamp(st.speed / 12) * (st.calm ? .25 : 1), wide = W.glide + W.soar, arch = W.glide * .30 + W.soar * .42 + W.dive * .16 + W.fall * .10 + W.cheer * .10 - W.ride * .16 - W.leap * .10 - crouch * .25 + Math.sin(st.time * 1.7) * .012;
+      body.rotation.set(o[0], o[1], -lean * (1 - .25 * W.glide + .3 * (W.soar + W.dive)), 'ZYX'); body.position.y = o[2] - crouch * .16; body.position.z = o[22]; body.scale.set(1 + sq * .05, 1 - sq * .06, 1 + sq * .05);
       // the hips answer the legs, the shoulders answer the arms
       j.pelvis.position.set(rest.x + beat * .016, rest.y, rest.z); j.pelvis.rotation.set(0, -twist * 1.7, beat * .07); j.waist.rotation.set(arch * .5, twist * .85, -beat * .06 + lean * .10); j.chest.rotation.set(arch * .5, twist * .85, -beat * .03 + lean * .10);
       const nod = o[3] - arch * .7, roll = lean * .15 + o[5]; j.neck.rotation.set(nod * .4, o[4] * .4, roll * .5); j.head.rotation.set(nod * .6, o[4] * .6, roll * .5);
       for (let i = 0; i < 2; i++) {
         const s = i ? 1 : -1, l = 6 + i * 4, a = 14 + i * 3; t.legs[i].rotation.set(o[l] + crouch * .5, 0, s * (o[l + 1] - .035 * run) - beat * .07); t.knees[i].rotation.x = o[l + 2] - crouch; t.ankles[i].rotation.x = o[l + 3] + crouch * .5;
-        const balance = clamp(-s * lean * 1.1, -.35, .75) * (1 - W.glide), spread = o[a + 1] + Math.max(0, balance) * (run + W.leap + W.idle), lift = Math.max(0, spread - .9) * .34; clavicles[i].rotation.set(0, 0, s * lift); t.arms[i].rotation.set(o[a], s * (.34 * run + .16 * W.idle), s * (spread - lift)); t.elbows[i].rotation.x = o[a + 2]; t.wrists[i].rotation.set(.12 * run, 0, 0);
+        const balance = clamp(-s * lean * 1.1, -.35, .75) * (1 - wide), spread = o[a + 1] + Math.max(0, balance) * (run + W.leap + W.idle), lift = Math.max(0, spread - .9) * .34; clavicles[i].rotation.set(0, 0, s * lift); t.arms[i].rotation.set(o[a], s * (.34 * run + .16 * W.idle), s * (spread - lift)); t.elbows[i].rotation.x = o[a + 2]; t.wrists[i].rotation.set(.12 * run, 0, 0);
       }
-      // the skirt: its front rests on the thigh that is raised, its back on the one that trails, and it sinks slowly
-      const rise = clamp(-st.vy * .05, 0, .5); for (let i = 0; i < 2; i++) { const own = t.legs[i].rotation, other = t.legs[1 - i].rotation.x, up = Math.max(0, own.x * .92, other * .4) + rise * .5, down = Math.min(0, own.x * .96, other * .4) - .05 - .17 * gale - rise * .6; front[i].rotation.set(Math.max(up, approach(front[i].rotation.x, up, 9, dt)), 0, own.z * .7); behind[i].rotation.set(Math.min(down, approach(behind[i].rotation.x, down, 9, dt)), 0, own.z * .7); }
-      skin.uniforms.uBlow.value = .25 + .75 * gale + W.glide * .3;
+      // the skirt: its front rests on the thigh that is raised, its back on the one that trails, in the air on both, and it sinks slowly
+      const air = clamp(wide + W.dive + W.fall + W.leap), rise = clamp(-st.vy * .05, 0, .5); for (let i = 0; i < 2; i++) { const own = t.legs[i].rotation, other = t.legs[1 - i].rotation.x, up = Math.max(0, own.x * .92, other * .4) + rise * .5, down = lerp(Math.min(0, own.x * .96, other * .4) - .05 - .17 * gale - rise * .6, Math.min(.1, own.x * .96) + .35, air); front[i].rotation.set(Math.max(up, approach(front[i].rotation.x, up, 9, dt)), 0, own.z * .7); behind[i].rotation.set(Math.min(down, approach(behind[i].rotation.x, down, 9, dt)), 0, own.z * .7); }
+      skin.uniforms.uBlow.value = .25 + .75 * gale + wide * .3;
     },
     dispose() { skin.dispose(); skeleton.dispose(); },
   };

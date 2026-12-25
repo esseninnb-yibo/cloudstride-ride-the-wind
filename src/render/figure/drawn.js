@@ -77,7 +77,7 @@ export function build(t, config) {
   batchStatic(body); outline(body);
   return {
     cape: config.cape, move(o, st, W, sq) {
-      const crouch = Math.max(0, sq); body.rotation.set(o[0], o[1], -st.lean * (1 - .25 * W.glide), 'ZYX'); body.position.y = o[2] - crouch * .14; body.scale.set(1 + sq * .07, 1 - sq * .09, 1 + sq * .07); head.rotation.set(o[3], o[4], st.lean * .35 + o[5]);
+      const crouch = Math.max(0, sq); body.rotation.set(o[0], o[1], -st.lean * (1 - .25 * W.glide + .3 * (W.soar + W.dive)), 'ZYX'); body.position.y = o[2] - crouch * .14; body.position.z = o[22]; body.scale.set(1 + sq * .07, 1 - sq * .09, 1 + sq * .07); head.rotation.set(o[3], o[4], st.lean * .35 + o[5]);
       for (let i = 0; i < 2; i++) { const s = i ? 1 : -1, l = 6 + i * 4, a = 14 + i * 3; t.legs[i].rotation.set(o[l] + crouch * .5, 0, s * o[l + 1]); t.knees[i].rotation.x = o[l + 2] - crouch; t.ankles[i].rotation.x = o[l + 3] + crouch * .5; const balance = clamp(-s * st.lean * 1.1, -.35, .75) * (1 - W.glide); t.arms[i].rotation.set(o[a], 0, s * (o[a + 1] + Math.max(0, balance) * (W.run + W.leap + W.idle))); t.elbows[i].rotation.set(o[a + 2], 0, 0); }
       if (face.material.uniforms) face.material.uniforms.uBlink.value = (st.time % 4.3) > 4.16 ? 1 : 0;
     },

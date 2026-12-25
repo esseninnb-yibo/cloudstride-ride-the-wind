@@ -21,3 +21,10 @@ export function show(kind, time) {
   const t = time % 7, step = (from, to, soft = .45) => ease(t, from, from + soft) * (1 - ease(t, to, to + soft)), lean = step(2.2, 3.2) - step(.7, 1.7), open = step(4.1, 6.1, .3), bank = Math.sin((t - 4.4) * 2.6) * open;
   return kind === 'body' ? body({ lean: lean * 17 + bank * 5, arms: open * 88, bank: bank * 10 }) : hand({ roll: lean * 30 + bank * 14, open });
 }
+/** One move, again and again: a sign that can be read from across the room, and by children who cannot read yet. */
+export function sign(kind, move, time) {
+  const beat = (period, from, to, soft = .3) => { const t = time % period; return ease(t, from, from + soft) * (1 - ease(t, to, to + soft)); }, side = { left: -1, right: 1 }[move];
+  const lean = side ? side * beat(2, .25, 1.35) : move === 'sway' ? beat(3.2, 1.8, 2.7) - beat(3.2, .2, 1.1) : move === 'fly' ? Math.sin(time * 1.9) * .4 : 0;
+  const open = move === 'open' ? beat(2.4, .35, 1.8) : move === 'flap' ? 1 - beat(1.5, .45, .75, .18) : move === 'dive' ? 1 - beat(2.8, .5, 1.6, .25) : move === 'fly' ? 1 : 0;
+  return kind === 'body' ? body({ lean: lean * 19, arms: open * 88, bank: lean * open * 14 }) : hand({ roll: lean * 32, open });
+}

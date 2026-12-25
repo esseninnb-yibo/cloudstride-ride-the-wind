@@ -16,6 +16,10 @@ export class Finish {
     if (w === this.w && h === this.h && high === this.high) return; this.w = w; this.h = h; this.high = high; for (const t of Object.values(this.targets)) t.dispose(); const make = (w, h, samples = 0) => new T.WebGLRenderTarget(Math.max(2, w | 0), Math.max(2, h | 0), { type: T.HalfFloatType, samples, depthBuffer: samples >= 0 && samples !== null });
     this.targets = { scene: make(w, h, high ? 4 : 0) }; for (const [k, d] of [['a', 4], ['b', 4], ['c', 12], ['d', 12]]) this.targets[k] = new T.WebGLRenderTarget(Math.max(2, (w / d) | 0), Math.max(2, (h / d) | 0), { type: T.HalfFloatType, depthBuffer: false });
   }
+  /** Hand over all shaders at once: the driver compiles them side by side. A picture drawn straight away would wait for one after the other. */
+  link(scene, camera) {
+    const r = this.renderer; r.setRenderTarget(this.targets.scene); for (const o of scene.children) if (o.visible) r.compile(o, camera, scene); r.setRenderTarget(this.targets.a); for (const m of [this.bright, this.blur]) { this.quad.material = m; r.compile(this.scene, this.camera); } r.setRenderTarget(null); this.quad.material = this.final; r.compile(this.scene, this.camera);
+  }
   pass(material, target) { this.quad.material = material; this.renderer.setRenderTarget(target); this.renderer.render(this.scene, this.camera); }
   render(scene, camera, look) {
     const t = this.targets, r = this.renderer; r.setRenderTarget(t.scene); r.render(scene, camera); const soft = (from, a, b, k) => { const u = this.blur.uniforms; u.uMap.value = from; u.uDir.value.set(k / a.width, 0); this.pass(this.blur, b); u.uMap.value = b.texture; u.uDir.value.set(0, k / a.height); this.pass(this.blur, a); };

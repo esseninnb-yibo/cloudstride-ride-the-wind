@@ -12,6 +12,7 @@ export const FEEL = Object.freeze({
   body: { dead: 2.2, full: 14, zero: 12 },       // a small lean of the whole body is already enough
   hand: { dead: 4, full: 30, zero: 26 },
   press: .55, release: .34, ahead: .05,          // open enough to leap, closed enough to run; look this many seconds ahead, to make up for the camera's delay
+  stroke: .42, quick: 2.2, least: .1, tire: .5,  // a wing beat: a clear stroke from the last turning point counts too, at this speed and from this height on. Arms that sink slowly are only tired
   settle: .6, lost: .3,                          // stand still this long to set the middle; forget you after this long
 });
 
@@ -28,30 +29,39 @@ export function readBody(p) {
   const arm = (s, e, w, side) => {
     let up = Math.atan2((e[0] - s[0]) * side, e[1] - s[1]) * DEG; if (up < -90) up += 360;                                   // 0 hanging, 90 like a wing, 180 overhead
     const high = (s[1] - w[1]) / size, out = (w[0] - s[0]) * side / size;                                                     // hands up beside you count too, hands at your face do not
-    return { up, open: clamp(Math.max((up - 30) / 45, (high + .8) / .75 * clamp((out + .35) / .35))) };
+    return { up, open: clamp(Math.max((up - 30) / 45, (high + .8) / .75 * clamp((out + .35) / .35)), -.5, 1.3) };             // 1 is wide open; the rest shows which way the arms are going
   };
   const l = arm(shL, elL, wrL, -1), r = arm(shR, elR, wrR, 1), level = (l.up + r.up) / 2, wings = clamp((level - 50) / 25) * clamp((150 - level) / 25), lean = (line + spine) / 2, bank = (l.up - r.up) / 2 * .55 * wings;
   const steady = Math.min(hipL[2], hipR[2]) > .5, height = -(steady ? sh[1] * .5 + hip[1] * .5 : sh[1] * .6 + (earL[1] + earR[1]) * .2);
-  return { lean, bank, open: (l.open + r.open) / 2, height, size, steady, left: Math.max(l.up, l.open * 85), right: Math.max(r.up, r.open * 85) };
+  return { lean, bank, open: clamp((clamp(l.open) + clamp(r.open)) / 2), wing: (l.open + r.open) / 2, both: Math.min(l.open, r.open), height, size, steady, left: Math.max(l.up, l.open * 85), right: Math.max(r.up, r.open * 85) };
 }
 /** Hand points: 0 wrist, then four for the thumb and for each finger. */
 export function readHand(p) {
-  const palm = between(p[5], p[9], p[13], p[17]), fold = [8, 12, 16, 20].reduce((n, tip) => n + apart(p[tip], p[0]) / Math.max(apart(p[tip - 2], p[0]), 1e-4), 0) / 4, open = clamp((fold - .85) / .4);      // finger tips against middle joints: .65 for a fist, 1.4 for a flat hand
-  return { lean: slant(p[0], palm), bank: 0, open, height: 0, size: 1, steady: false, left: open * 85, right: open * 85 };
+  const palm = between(p[5], p[9], p[13], p[17]), fold = [8, 12, 16, 20].reduce((n, tip) => n + apart(p[tip], p[0]) / Math.max(apart(p[tip - 2], p[0]), 1e-4), 0) / 4, wing = clamp((fold - .85) / .4, -.5, 1.3), open = clamp(wing);      // finger tips against middle joints: .65 for a fist, 1.4 for a flat hand
+  return { lean: slant(p[0], palm), bank: 0, open, wing, both: wing, height: 0, size: 1, steady: false, left: open * 85, right: open * 85 };
 }
 
 export class Reader {
-  constructor(kind) { this.kind = kind; this.feel = FEEL[kind]; this.zero = 0; this.settled = false; this.tilts = new Calm(3, .12); this.recent = []; this.time = 0; this.seenAt = -9; this.hopAt = -9; Object.assign(this, { seen: false, tilt: 0, lean: 0, open: 0, speed: 0, wide: false, held: false, left: 0, right: 0, points: null }); }
+  constructor(kind) { this.kind = kind; this.feel = FEEL[kind]; this.zero = 0; this.settled = false; this.tilts = new Calm(3, .12); this.recent = []; this.time = 0; this.seenAt = -9; this.hopAt = -9; Object.assign(this, { seen: false, tilt: 0, lean: 0, open: 0, wing: 0, speed: 0, turn: 0, low: 0, wide: false, held: false, left: 0, right: 0, points: null }); }
+  /** Wings open or closed. Leap after leap nobody lowers the arms all the way: what counts is the stroke since they last turned, up or down. */
+  beat({ wing, both }, dt) {
+    this.speed += .6 * ((wing - this.wing) / dt - this.speed); this.wing = wing; const soon = wing + this.speed * FEEL.ahead, sink = FEEL.tire * dt;
+    if (this.wide) { this.turn = Math.max(wing, this.turn - sink); if ((soon < FEEL.release && this.speed < .7) || (this.turn - soon > FEEL.stroke && this.speed < -FEEL.quick)) { this.wide = false; this.turn = wing; this.low = both; } }
+    else { this.turn = Math.min(wing, this.turn + sink); this.low = Math.min(both, this.low + sink); if ((soon > FEEL.press && soon - this.turn > .2) || (soon - this.turn > FEEL.stroke && both - this.low > FEEL.stroke * .4 && wing > FEEL.least && this.speed > FEEL.quick)) { this.wide = true; this.turn = wing; } }
+  }
+  /** Somebody else will stand there: until met() every quiet moment sets the middle again. Once it is found it takes a longer and quieter one, for they may try how leaning feels. */
+  meet() { this.meeting = true; this.settled = false; this.recent = []; }
+  met() { this.meeting = false; }
   /** points: what the camera found, or null. time in seconds. aspect: picture width / height. */
   read(points, time, aspect = 4 / 3) {
     const dt = clamp(time - this.time, .004, .2), gone = time - this.seenAt; this.time = time;
     if (!points) { this.points = null; if (gone > FEEL.lost) { this.seen = this.wide = this.held = false; this.lean = 0; this.recent = []; } return this; }
-    if (gone > 1.2) { this.settled = false; this.recent = []; this.tilts.v = null; this.tilts.d = 0; this.speed = 0; this.open = 0; } this.seenAt = time; this.seen = true;
+    if (gone > 1.2) { this.settled = false; this.recent = []; this.tilts.v = null; this.tilts.d = 0; this.speed = 0; this.open = this.wing = this.turn = this.low = 0; } this.seenAt = time; this.seen = true;
     const p = this.points = points.map(([x, y, v]) => [(1 - x) * aspect, y, v]), now = (this.kind === 'body' ? readBody : readHand)(p); this.now = now; this.left = now.left; this.right = now.right;
-    this.speed += .6 * ((now.open - this.open) / dt - this.speed); this.open = now.open; const soon = now.open + this.speed * FEEL.ahead; this.wide = this.wide ? soon > FEEL.release : soon > FEEL.press;
+    this.open = now.open; this.beat(now, dt);
     // The middle: how you stand when you stand still. Later it follows you very slowly.
     const r = this.recent; r.push({ time, lean: now.lean, open: now.open, height: now.height, size: now.size, steady: now.steady }); while (r[0].time < time - .8) r.shift();
-    if (!this.settled) { const last = r.filter((q) => q.time > time - FEEL.settle), all = last.map((q) => q.lean), mean = all.reduce((a, b) => a + b, 0) / all.length; if (r[0].time < time - FEEL.settle && last.every((q) => q.open < .45) && Math.max(...all) - Math.min(...all) < 5 && Math.abs(mean) < this.feel.zero) { this.zero = mean; this.settled = true; } }
+    if (!this.settled || this.meeting) { const [long, still] = this.settled ? [.75, 2] : [FEEL.settle, 5], last = r.filter((q) => q.time > time - long), all = last.map((q) => q.lean), mean = all.reduce((a, b) => a + b, 0) / all.length; if (r[0].time < time - long && last.every((q) => q.open < .45) && Math.max(...all) - Math.min(...all) < still && Math.abs(mean) < this.feel.zero) { this.zero = mean; this.settled = true; } }
     else if (!this.wide && Math.abs(now.lean - this.zero) < this.feel.dead * 2) this.zero += (now.lean - this.zero) * dt / 15;
     // Lean with the body, bank with the arms, or both: the clearer one counts.
     const body = now.lean - this.zero, bank = now.bank, both = body * bank > 0 ? Math.sign(body) * Math.max(Math.abs(body), Math.abs(bank)) : body + bank; this.tilt = this.tilts.next(both, dt, FEEL.ahead); const t = Math.abs(this.tilt); this.lean = Math.sign(this.tilt) * clamp((t - this.feel.dead) / (this.feel.full - this.feel.dead));

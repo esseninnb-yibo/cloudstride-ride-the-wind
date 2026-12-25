@@ -1,11 +1,19 @@
-import { clamp, rng } from './math.js';
+import { approach, clamp, rng } from './math.js';
 // Movement constants shared by the simulation and the course author, so every
 // gap, arc and wind band is sized in units of what the traveler can really do.
 export const MOVE = Object.freeze({
   step: 1 / 120, leanMax: .66, leanAccel: 20, drag: 3.4, leanSpring: 95, leanDamp: 15.5,
   gravity: 24, leap: 8.6, glideFall: 3.3, sail: .56, coyote: .12, buffer: .15, flowSpeed: .22,
 });
-export const MOTE_GAP = 1.7;
+/** What wings can do in open sky, where there is no path: metres and seconds. */
+export const SKY = Object.freeze({
+  sink: 1.35, plunge: 15, dive: 11, hang: .18,        // open wings sink slowly; closed ones hang for a moment, then fall
+  gain: .8, most: 9, climb: 1.45, rise: 8.5, fade: .8,   // falling becomes speed, speed becomes height
+  beat: 4.6, rest: .95, quick: .27,                   // one beat of the wings, how long until the next one is as strong, and how short it has to be: closed for longer is a dive
+  bank: 1.15, drag: 2.6, half: 5.4, curve: .27,       // steering, how far to either side the sky goes, and how steep a curve may be
+  low: -3.4, top: 15, reach: .55, ride: 3.4,          // riding the wind lifts you, metres a second
+});
+export const MOTE_GAP = 1.7, SKY_GAP = 2.3;
 export const CHEST = .95;                // light hangs at chest height
 // Height of a held leap / a held glide, t seconds after take-off.
 export function leapHeight(t, gravity = MOVE.gravity) { return MOVE.leap * t - gravity * t * t / 2; }
@@ -15,6 +23,30 @@ export function glideHeight(t, gravity = MOVE.gravity, fall = MOVE.glideFall) {
   const slow = fall / gravity, dt = t - apex; // free fall until the cloak catches the air
   return dt < slow ? top - gravity * dt * dt / 2 : top - gravity * slow * slow / 2 - fall * (dt - slow);
 }
+/**
+ * One step on wings, used by the rules and by whoever hangs up the light, so that the light always lies on a line that can be flown.
+ * w: { y, vy, v, fold: seconds with closed wings, breath: 0..1 }. base is the speed without dive or gust, soft how well the sea of clouds carries.
+ * Returns 'beat' or 'swoop' in the moment when the wings open again.
+ */
+export function wings(w, open, base, dt, { sink = SKY.sink, lift = 0, soft = 1, power = 1 } = {}) {
+  let done = null; const thin = clamp((SKY.top - w.y) / 3); w.breath = Math.min(1, w.breath + dt / SKY.rest);
+  if (open) {
+    if (w.fold > 0) {
+      const quick = clamp(1 - (w.fold - SKY.quick) / .16); if (w.v - base > 3 && quick < .5) done = 'swoop'; else if (w.breath > .3) done = 'beat';
+      if (quick) w.vy += (Math.max(w.vy, -1) + SKY.beat * power * w.breath * thin - w.vy) * quick; w.breath *= 1 - quick;
+    }
+    w.fold = 0; const near = 1 - soft * clamp((3 - w.y) / 4.6) * .65, goal = Math.min(SKY.rise, Math.max(0, w.v - base) * SKY.climb) * thin - sink * near + lift * (lift > 0 ? thin : 1);
+    w.vy = approach(w.vy, goal, w.vy < goal ? 6 : 3, dt); w.v = approach(w.v, base, w.v > base ? SKY.fade : 2.6, dt);
+  } else {
+    w.fold += dt; if (w.fold < SKY.hang) w.vy = approach(w.vy, Math.min(w.vy, 0), 5, dt); else w.vy = Math.max(-SKY.dive, w.vy - SKY.plunge * dt);
+    w.v = Math.min(Math.max(w.v, base + SKY.most), w.v + Math.max(0, -w.vy) * SKY.plunge * SKY.gain / Math.max(6, w.v) * dt); if (w.v < base) w.v = approach(w.v, base, 2.6, dt);
+  }
+  return done;
+}
+/** An old arch that stands in the sea of clouds, high enough for a flight at height y: its size, half its opening, and how high the opening goes. */
+export function archAt(y) { const top = Math.max(9, y + 4.6), high = (top + 5) / .84, wide = high * .672; return { high, wide, half: wide * .21, top }; }
+/** Cut-outs of each world that may float in the way, with their width for a height of one. The solid part is a good two thirds of the picture. */
+export const ROCKS = [[['w0-b', .652], ['w0-c', .70]], [['w1-a', .669], ['w1-b', .775]], [['w2-b', .381], ['w2-a', .578]], [['w3-a', .788]], [['w4-a', .4545], ['w4-c', .379]], [['w5-c', .326], ['w5-d', .492], ['w5-a', .55]]];
 // Sideways place that is centred between posts and extreme beside each of them.
 function besidePost(u) { const i = Math.floor(u), sign = i % 2 ? -1 : 1; return sign * Math.sin((u - i) * Math.PI); }
 
@@ -23,10 +55,10 @@ function besidePost(u) { const i = Math.floor(u), sign = i % 2 ? -1 : 1; return 
  * The builder is a cursor: each call appends one readable beat.
  */
 export class Course {
-  constructor({ seed = 1, speed = 9.5, width = 3.4, gravity = 1, world = 0, kerb = 0, length = Infinity, lead = 16 } = {}) {
-    Object.assign(this, { seed, speed, width, gravity, world, kerb, length });
+  constructor({ seed = 1, speed = 9.5, width = 3.4, gravity = 1, world = 0, kerb = 0, length = Infinity, lead = 16, bloom = 1 } = {}) {
+    Object.assign(this, { seed, speed, width, gravity, world, kerb, length, bloom });       // bloom: below 1 the first light brings back more colour than the last
     this.floors = []; this.winds = []; this.drafts = []; this.obstacles = []; this.motes = [];
-    this.feathers = []; this.gates = []; this.prompts = []; this.marks = [];
+    this.feathers = []; this.gates = []; this.prompts = []; this.marks = []; this.skies = []; this.rings = []; this.way = []; this.ref = null;
     this.s = 0; this.x = 0; this.w = width; this.random = rng(seed); this.open = null; this.ids = 0;
     this.extra = {}; this.finish = null;
     this.run(lead);
@@ -110,6 +142,40 @@ export class Course {
     this.s += rise + len; return this.run(Math.max(landing, 9 + len * .38));      // riders with flow come in faster and farther
   }
 
+  // --- open sky ---------------------------------------------------------------
+  /** The path ends, the sky begins. soft: how well the sea of clouds carries whoever is low, 1 to 0. */
+  sky({ soft = 1 } = {}) { this.open = null; this.skies.push({ a: this.s - .4, b: Infinity, soft, x: this.x }); this.ref = { y: 0, vy: 0, v: this.speed * 1.12, fold: 0, breath: 1 }; return this; }
+  /** The way of a flight, [s, x, y] of its middle, and a light on it. */
+  hang(s, x, y, light) { this.way.push([s, x, CHEST + y]); if (light) this.mote(s, x, CHEST + y); }
+  /** A column of rising air in the middle of the flight, r metres wide to each side. */
+  thermal({ top = 9, r = 2.7, light = true } = {}) {
+    const w = this.ref, from = w.y, rise = this.speed * (.55 + Math.max(0, top - from) * .08), n = Math.round(rise / SKY_GAP), a = this.s;
+    this.drafts.push({ id: ++this.ids, a, b: a + rise, x: this.x, r, top, world: this.world, sky: true });
+    for (let i = 0; i < n; i++) { const t = (i + .5) / n; this.hang(a + t * rise, this.x + Math.sin(t * 6.3) * .5, from + (top - from) * lift(t), light); }
+    w.y = top; w.vy = 0; w.fold = 0; w.breath = 1; w.v = this.speed * 1.12; this.s += rise; return this;
+  }
+  /**
+   * A stretch of flight. to: sideways place at its end; sway and waves: curves on the way; fold: [from, to] in metres with closed wings; beat: places where the wings beat;
+   * until: fly on until this height; wind: [direction, power]; rings, arches and birds: places on the way, 0..1;
+   * rocks: [place, side, height, room between it and the light, up]; feather: [place, sideways, up].
+   */
+  soar(len = 40, { to = this.x, sway = 0, waves = 1, fold = [], beat = [], until = null, wind = null, rings = [], arches = [], r = 1.9, birds = [], rocks = [], light = true, feather = null } = {}) {
+    sway = Math.sign(sway) * Math.min(Math.abs(sway), SKY.curve * len / (Math.PI * 2 * waves)); const w = this.ref, a = this.s, x0 = this.x, line = [], dt = 1 / 60, base = this.speed * 1.12, sink = SKY.sink * Math.sqrt(this.gravity), soft = until === null ? this.skies.at(-1).soft : 0; let d = 0;
+    while (until === null ? d < len : w.y > until && d < 400) { const closed = fold.some(([p, q]) => d >= p && d < q) || beat.some((p) => d >= p && d < p + 2.2); wings(w, !closed, base, dt, { sink, soft, lift: wind && d > 9 && d < len - 3 ? SKY.ride * .8 : 0 }); w.y += w.vy * dt; d += w.v * dt; line.push([d, w.y]); } len = d;
+    const at = (t) => { const p = t * len; let i = line.findIndex((q) => q[0] >= p); if (i < 0) i = line.length - 1; return line[i][1]; }, side = (t) => x0 + (to - x0) * t * t * (3 - 2 * t) + Math.sin(t * Math.PI * 2 * waves) * sway - (wind ? wind[0] * Math.sin(t * Math.PI) * .7 : 0), n = Math.round(len / SKY_GAP), hoops = [...rings.map((t) => [t, r]), ...arches.map((t) => [t, 0, archAt(at(t))])];
+    if (wind) { this.gale(len, wind[0], wind[1]); this.winds.at(-1).high = Array.from({ length: Math.ceil(len / 4) + 1 }, (_, i) => at(Math.min(1, i * 4 / len))); }
+    for (let i = 0; i < n; i++) { const t = (i + .5) / n; this.hang(a + t * len, side(t), at(t), light && !hoops.some(([q]) => Math.abs(q - t) * len < 1.3)); }
+    for (const [t, r, arch] of hoops) this.rings.push({ id: ++this.ids, s: a + t * len, x: side(t), y: CHEST + at(t), r, arch });
+    for (const [t, end = 1] of birds) this.obstacles.push({ id: ++this.ids, type: 'bird', s: a + t * len, x: side(t), y: at(t), end: end * 1.5 });
+    for (const [t, dir, h = 9, room = 1.7, up = 0] of rocks) { const kinds = ROCKS[this.world], [file, wide] = kinds[++this.ids % kinds.length], w = h * wide; this.obstacles.push({ id: this.ids, type: 'rock', s: a + t * len, x: side(t) + dir * (room + w * .36), y: CHEST + at(t) + up, file, w, h, half: w * .36, tall: h * .42 }); }
+    if (feather) this.feathers.push({ s: a + feather[0] * len, x: side(feather[0]) + (feather[1] || 0), y: CHEST + at(feather[0]) + (feather[2] || 0), i: this.feathers.length });
+    this.s += len; this.x = to; return this;
+  }
+  /** An island to touch down on, or to skim over. */
+  isle(len = 16, w = 4.4) { const before = this.w; this.open = null; this.w = w; this.trail(len - 5, undefined, undefined, 3); this.run(len); this.open = null; this.w = before; this.ref = { y: 0, vy: 0, v: this.speed * 1.12, fold: 0, breath: 1 }; return this; }
+  /** Solid ground again. */
+  shore(len = 14, w = 5) { this.skies.at(-1).b = this.s; this.ref = null; this.open = null; const before = this.w; this.w = w; this.run(len); this.w = before; return this; }
+
   // --- wind -----------------------------------------------------------------
   /** Wind over whatever comes next, up to `len` metres. */
   gale(len, dir, power) {
@@ -168,7 +234,7 @@ export class Course {
     this.finish = this.s + 9; this.length = this.finish; this.run(len); return this.sort();
   }
   sort() {
-    for (const list of [this.motes, this.obstacles, this.gates, this.feathers, this.prompts, this.marks]) list.sort((a, b) => a.s - b.s);
+    for (const list of [this.motes, this.obstacles, this.gates, this.rings, this.feathers, this.prompts, this.marks]) list.sort((a, b) => a.s - b.s);
     this.feathers.forEach((f, i) => { f.i = i; }); return this;
   }
 }

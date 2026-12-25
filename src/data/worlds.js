@@ -12,7 +12,7 @@ export const WORLDS = [
 
 // Every skyway teaches one idea, tests it, then mixes it with what came before.
 const SKYWAYS = [
-  // 1. Lean for light, leap, hold to glide, and the first friendly wind.
+  // 1. Lean for light, leap, hold to glide, the first friendly wind, and at the end of the path the open sky.
   () => new Course({ seed: 11, speed: 8.8, width: 3.9, world: 0, kerb: 1, lead: 14 })
     .prompt('lean').weave(38, 1.05, 1).rest(8)
     .prompt('leap').line(10).gap(4.2).line(9).gap(4.4, { dx: .8 })
@@ -24,7 +24,8 @@ const SKYWAYS = [
     .slalom(3, 14, 1).rest(3).glide(8.2, { dx: .6 })
     .feather(9, -1.55).weave(24, 1.2, 1)
     .gale(26, 1, 4.2).run(9).glide(8.2, { feather: -.9, land: 14 })
-    .mark('home').line(18).end(),
+    .mark('home').prompt('sail', 3).line(6).sky().thermal({ top: 9 }).soar(48, { sway: 1.6, rings: [.55] })
+    .thermal({ top: 9 }).soar(70, { to: 0, sway: 1.2, until: .85, rings: [.42] }).shore(20).end(),
 
   // 2. Long rivers of wind, then rising air.
   () => new Course({ seed: 23, speed: 9.3, width: 3.6, world: 1 })

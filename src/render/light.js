@@ -13,20 +13,21 @@ export const LIGHTS = [0xffb42e, 0xffbe26, 0xffbb47, 0x86ffc0, 0xffc23a, 0x8feaf
 /** Every mote of light in sight, plus the golden feathers. */
 export class Lights {
   constructor(scene) {
-    this.cap = 170; this.q = quads(this.cap, { aAt: 4 }); this.tone = { value: new T.Color(LIGHTS[0]) }; const material = painted({
-      uniforms: { uTone: this.tone }, ...GLOW,
-      vertexShader: 'attribute vec4 aAt;varying vec2 vUv;varying float vSeed,vFar;uniform float uTime;void main(){vUv=uv*2.-1.;vSeed=aAt.w;vec3 w=aAt.xyz;w.y+=sin(uTime*2.4+aAt.w*40.)*.06;vec4 p=viewMatrix*vec4(w,1.);float d=-p.z;vFar=smoothstep(80.,98.,d);float size=.74*(1.+d*.004);p.xy+=position.xy*size;gl_Position=projectionMatrix*p;}',
-      fragmentShader: `uniform vec3 uTone;varying vec2 vUv;varying float vSeed,vFar;${PAINT}
+    this.cap = 170; this.q = quads(this.cap, { aAt: 4 }); this.tone = { value: new T.Color(LIGHTS[0]) }; this.high = { value: 0 }; const material = painted({
+      uniforms: { uTone: this.tone, uHigh: this.high }, ...GLOW,
+      vertexShader: 'attribute vec4 aAt;varying vec2 vUv;varying float vSeed,vFar;uniform float uTime,uHigh;void main(){vUv=uv*2.-1.;vSeed=aAt.w;vec3 w=aAt.xyz;w.y+=sin(uTime*2.4+aAt.w*40.)*.06;vec4 p=viewMatrix*vec4(w,1.);float d=-p.z;vFar=smoothstep(80.,98.,d);float size=.74*(1.+d*.004)*(1.+uHigh*.35);p.xy+=position.xy*size;gl_Position=projectionMatrix*p;}',
+      fragmentShader: `uniform vec3 uTone;uniform float uHigh;varying vec2 vUv;varying float vSeed,vFar;${PAINT}
       void main(){float r=length(vUv),pulse=.86+.14*sin(uTime*4.+vSeed*50.);float heart=1.-smoothstep(.17,.25,r);float core=1.-smoothstep(.0,.17,length(vUv-vec2(-.045,.06)));float halo=exp(-r*r*8.)*.42*pulse;
        float a=uTime*.8+vSeed*20.;vec2 q=mat2(cos(a),-sin(a),sin(a),cos(a))*vUv;float ray=max(0.,1.-abs(q.x*q.y)*90.)*pow(max(0.,1.-r),3.)*.55;float ring=smoothstep(.05,.0,abs(r-.33))*.22*pulse;
-       vec3 c=uTone*(heart*1.02+halo*.46+ring*.6)+vec3(1.,.97,.86)*(core*1.25+ray*.7);float al=clamp(heart*.97+halo*.40+ring*.5+ray*.4,0.,1.);float edge=1.-smoothstep(.82,1.,r);float k=edge*(1.-vFar);if(k<.01)discard;gl_FragColor=vec4(c*k,al*k);}`,
+       vec3 c=uTone*(heart*1.02+halo*.46+ring*.6)+vec3(1.,.97,.86)*(core*1.25+ray*.7);float al=clamp(heart*.97+halo*.40+ring*.5+ray*.4,0.,1.);float edge=1.-smoothstep(.82,1.,r);float dark=uHigh*(1.-al)*(1.-smoothstep(.20,.78,r))*.42;c+=vec3(.12,.28,.35)*dark;al+=dark;       // above white clouds light needs a little shade around it
+       float k=edge*(1.-vFar);if(k<.01)discard;gl_FragColor=vec4(c*k,al*k);}`,
     });
     this.mesh = new T.Mesh(this.q.geometry, material); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; scene.add(this.mesh); this.v = new T.Vector3();
     this.feathers = []; const map = featherMap(); for (let i = 0; i < 4; i++) { const g = new T.Group(), f = new T.Mesh(new T.PlaneGeometry(.62, 1.24), new T.MeshBasicMaterial({ map, transparent: true, side: T.DoubleSide, alphaTest: .12, toneMapped: false, color: new T.Color(1.35, 1.28, 1.1) })), halo = new T.Mesh(new T.PlaneGeometry(3, 3), haloMaterial(0xffc44a)); halo.renderOrder = 5; f.renderOrder = 7; g.add(halo, f); g.visible = false; scene.add(g); this.feathers.push({ g, f, halo }); }
   }
   setWorld(world) { this.tone.value.setHex(LIGHTS[world]); }
   update(view, run) {
-    const list = run.course.motes, a = this.q.aAt; let n = 0;
+    const list = run.course.motes, a = this.q.aAt; let n = 0; this.high.value = view.high;
     for (let i = run.cursor.mote; i < list.length && n < this.cap; i++) { const m = list[i]; if (m.s > view.s + 96) break; if (m.s < view.s - 3 || run.passed.has(m)) continue; view.route.place(m.s, m.x, m.y, this.v); a.setXYZW(n++, this.v.x, this.v.y, this.v.z, hash(m.s)); }
     this.q.geometry.instanceCount = n; a.needsUpdate = true; let k = 0;
     for (const f of run.course.feathers) { if (k >= this.feathers.length || f.s > view.s + 120) break; if (f.s < view.s - 3 || run.passed.has(f)) continue; const o = this.feathers[k++]; o.g.visible = true; view.route.place(f.s, f.x, f.y + Math.sin(view.time * 2 + f.i) * .10, o.g.position); o.f.rotation.set(0, view.time * 1.9 + f.i, .32); o.halo.quaternion.copy(view.camera.quaternion); }

@@ -17,9 +17,10 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
 float fbm(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.27+vn(p*4.3+3.)*.15+vn(p*8.7)*.08;}`;
 export const OUT = '\n#include <colorspace_fragment>\n';
 export const colour = (hex) => new T.Color(hex);
-/** Shader material that always shares the global light, fog and colour state. */
+const kinds = new Set();
+/** Shader material that always shares the global light, fog and colour state. The first of every kind is never thrown away: while it lives, its compiled shader lives, and a path that is laid anew need not compile it again. */
 export function painted({ uniforms = {}, vertexShader, fragmentShader, ...rest }) {
-  return new T.ShaderMaterial({ uniforms: { ...G, ...uniforms }, vertexShader, fragmentShader, toneMapped: false, ...rest });
+  const m = new T.ShaderMaterial({ uniforms: { ...G, ...uniforms }, vertexShader, fragmentShader, toneMapped: false, ...rest }), kind = vertexShader + fragmentShader; if (!kinds.has(kind)) { kinds.add(kind); m.userData.shared = true; } return m;
 }
 const loader = new T.TextureLoader(), textures = new Map();
 export function texture(url, { mip = true } = {}) {
