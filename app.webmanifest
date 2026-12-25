@@ -1,0 +1,15 @@
+{
+  "name": "Cloudstride: Ride the Wind",
+  "short_name": "Cloudstride",
+  "description": "Lean into the wind, glide on your cloak and paint a pale sky back into colour.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#f3efdf",
+  "theme_color": "#e6ead9",
+  "icons": [
+    { "src": "./assets/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

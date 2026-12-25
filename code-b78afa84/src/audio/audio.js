@@ -1,0 +1,129 @@
+import { clamp, rng } from '../core/math.js';
+import { Bank } from './bank.js';
+import { Music, NEEDS } from './music.js';
+const GROUND = ['stone', 'wood', 'stone', 'wood', 'stone', 'glass'], FALLS = [1, .2, .7, 1, .4, 0], CHOICES = { tap: [0, 1], open: [0, 2, 3], back: [2, 0] };
+
+/** Everything you hear. Silent until the first tap, still while paused, gentle with mistakes. */
+export class Audio {
+  constructor(settings = {}) {
+    this.level = { music: settings.music ?? .75, sound: settings.sound ?? .85 }; this.muted = false; this.held = false; this.mode = 'title'; this.world = 0; this.run = null; this.rand = rng(23); this.foot = 0; this.nextSmall = 0; this.warned = new Set();
+    this.bank = new Bank(); this.bank.need('harp', 'air');
+  }
+  /** Browsers allow sound only after a gesture. */
+  unlock() {
+    if (this.ctx) { if (this.ctx.state !== 'running' && !this.held) this.ctx.resume(); return; } // a phone call leaves it 'interrupted'
+    const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return; try { this.open(new C({ latencyHint: 'interactive' })); this.ctx.resume?.(); } catch (e) { this.ctx = null; console.info('No sound on this device', e?.message || ''); }
+  }
+  open(ctx) {
+    this.ctx = ctx; const gain = (v, ...to) => { const g = ctx.createGain(); g.gain.value = v; for (const t of to) g.connect(t); return g; };
+    this.limit = ctx.createDynamicsCompressor(); for (const [k, v] of Object.entries({ threshold: -9, knee: 7, ratio: 14, attack: .003, release: .17 })) this.limit[k].value = v; this.trim = gain(.78, ctx.destination); this.shine = ctx.createBiquadFilter(); this.shine.type = 'highshelf'; this.shine.frequency.value = 3600; this.shine.gain.value = 4.5; this.limit.connect(this.shine).connect(this.trim);
+    this.master = gain(this.muted ? 0 : 1, this.limit); this.echo = ctx.createConvolver(); this.echoOut = gain(.95, this.master); this.echo.connect(this.echoOut);
+    this.musicBus = gain(0, this.master); this.musicEcho = gain(0, this.echo); this.soundBus = gain(0, this.master); this.soundEcho = gain(0, this.echo); this.near = gain(1, this.soundBus); this.near.connect(gain(.10, this.soundEcho)); this.far = gain(1, this.soundBus); this.far.connect(gain(.55, this.soundEcho)); this.distant = gain(.35, this.soundBus); this.distant.connect(gain(.9, this.soundEcho)); this.volume(this.level.music, this.level.sound, true);
+    this.music = new Music(ctx, this.bank, this.musicBus, this.musicEcho); const hall = 'space@' + ctx.sampleRate; this.bank.need(hall).then(() => { this.echo.buffer = this.bank.hit(ctx, 'space', hall); }); this.bank.need('air').then(() => { this.beds(); this.music.player(); }); this.scene(this.mode, this.world, true);
+  }
+  beds() {
+    const c = this.ctx, b = this.bank.hit(c, 'air', 'air'), make = (type, f, q, rate) => { const s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.loop = true; s.playbackRate.value = rate; k.type = type; k.frequency.value = f; k.Q.value = q; g.gain.value = 0; s.connect(k).connect(g).connect(p).connect(this.near); s.start(0, this.rand() * 4); return { f: k.frequency, g: g.gain, p: p.pan, last: {} }; };
+    this.bed = { rush: make('lowpass', 500, .3, 1), gust: make('bandpass', 600, .7, .9), sing: make('bandpass', 880, 38, 1.1), sing2: make('bandpass', 1320, 42, 1.3), water: make('bandpass', 620, .35, .62) };
+  }
+  set(bed, key, v, now, tc = .09) { if (Math.abs((bed.last[key] ?? 1e9) - v) < Math.max(.0008, Math.abs(v) * .02)) return; bed.last[key] = v; bed[key].setTargetAtTime(v, now, tc); }
+  get now() { return this.ctx.currentTime; }
+  get ready() { return !!this.ctx && !this.held && this.ctx.state !== 'closed'; }
+
+  // --- where we are ------------------------------------------------------------------
+  scene(mode, world, force = false) {
+    this.world = world; if (mode !== 'run' || !this.ctx) this.mode = mode; this.waiting = mode === 'run'; this.bank.need(...NEEDS[world], 'harp', 'glass', 'bell'); if (!this.ctx) return;
+    this.music.play(world); this.music.player(); this.music.setMode(this.mode === 'run' ? 'title' : this.mode); void force;
+  }
+  begin(run) { this.run = run; this.mode = 'run'; this.waiting = false; this.warned.clear(); this.foot = 0; if (!this.ctx) return; this.music.setMode('run'); this.music.energy = 0; }
+  volume(music, sound, now = false) { this.level = { music, sound }; if (!this.ctx) return; const m = music ** 1.7 * 1.25, s = sound ** 1.7 * 1.2; for (const [g, v] of [[this.musicBus, m], [this.musicEcho, m], [this.soundBus, s], [this.soundEcho, s]]) if (now) g.gain.value = v; else g.gain.setTargetAtTime(v, this.now, .03); }
+  mute(on) { this.muted = on; if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : 1, this.now, .03); }
+  hold(on) {
+    if (on === this.held) return; this.held = on; const c = this.ctx; if (!c || !c.suspend) return; clearTimeout(this.sleep);
+    if (on) { this.master.gain.setTargetAtTime(0, c.currentTime, .035); this.sleep = setTimeout(() => { if (this.held) c.suspend(); }, 190); } else { c.resume(); this.master.gain.cancelScheduledValues(c.currentTime); this.master.gain.setTargetAtTime(this.muted ? 0 : 1, c.currentTime, .06); }
+  }
+
+  // --- small instruments ---------------------------------------------------------------
+  tone(name, midi, { t = this.now, v = .2, len = 0, pan = 0, to = this.far, a, r } = {}) { return this.music.voice(name, midi, t, { v, len, pan, to, a, r }); }
+  drum(name, v, { t = this.now, rate = 1, pan = 0, to = this.near } = {}) { this.music.hit(name, t, v, { to, rate, pan }); }
+  whoosh({ t = this.now, dur = .4, from = 400, to = 1600, q = 1.1, v = .2, pan = 0, panTo = pan, peak = .35, out = this.near }) {
+    const c = this.ctx, b = this.bank.hit(c, 'air', 'air'); if (!b) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.loop = true; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dur * peak); g.gain.setTargetAtTime(0, t + dur * peak, dur * (1 - peak) * .32); p.pan.setValueAtTime(pan, t); p.pan.linearRampToValueAtTime(panTo, t + dur); s.connect(f).connect(g).connect(p).connect(out); s.start(t, this.rand() * 4); s.stop(t + dur * 1.5);
+  }
+  rung(k, from = 72, t = this.now) { return this.music.rung(this.music.chordAt(t), from, k); }
+  /** A run of harmony notes, up or down. */
+  gliss({ n = 10, gap = .03, from = 62, down = false, v = .2, name = 'harp', t = this.now, pan = .5, to = this.far }) { for (let i = 0; i < n; i++) { const k = down ? n - 1 - i : i; this.tone(name, this.rung(k, from, t), { t: t + i * gap, v: v * (down ? 1 - .4 * i / n : .55 + .45 * i / n), pan: (i / n * 2 - 1) * pan * (down ? -1 : 1), to }); } }
+  /** The voice of the cloud whale. */
+  call({ t = this.now, dur = 2.4, path = [58, 92, 66], v = .3, bright = 620 }) {
+    const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(), low = c.createBiquadFilter(), body = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), depth = c.createGain(); o.type = 'sawtooth'; o2.type = 'sine'; low.type = 'lowpass'; low.Q.value = 1.2; body.type = 'peaking'; body.Q.value = 2.4; body.gain.value = 9; lfo.frequency.value = 4.3; depth.gain.value = 22; lfo.connect(depth); depth.connect(o.detune); depth.connect(o2.detune);
+    path.forEach((f, i) => { const at = t + dur * i / (path.length - 1); if (!i) { o.frequency.setValueAtTime(f, t); o2.frequency.setValueAtTime(f * 2.01, t); } else { o.frequency.exponentialRampToValueAtTime(f, at); o2.frequency.exponentialRampToValueAtTime(f * 2.01, at); } }); low.frequency.setValueAtTime(bright * .4, t); low.frequency.linearRampToValueAtTime(bright, t + dur * .45); low.frequency.linearRampToValueAtTime(bright * .3, t + dur); body.frequency.setValueAtTime(210, t); body.frequency.linearRampToValueAtTime(430, t + dur * .5); body.frequency.linearRampToValueAtTime(180, t + dur);
+    const mix = c.createGain(); mix.gain.value = .55; o.connect(low); o2.connect(mix).connect(low); low.connect(body).connect(g).connect(this.distant); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dur * .3); g.gain.setTargetAtTime(v * .7, t + dur * .4, dur * .2); g.gain.linearRampToValueAtTime(0, t + dur * 1.05); for (const n of [o, o2, lfo]) { n.start(t); n.stop(t + dur * 1.1); }
+  }
+  blip(from, to, dur, v, { t = this.now, pan = 0, out = this.distant, type = 'sine' } = {}) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dur * .25); g.gain.linearRampToValueAtTime(0, t + dur); p.pan.value = pan; o.connect(g).connect(p).connect(out); o.start(t); o.stop(t + dur + .02); }
+
+  // --- what happens ----------------------------------------------------------------------
+  event(e, run) {
+    if (!this.ready) return; const t = this.now, m = this.music, side = clamp((e.x ?? 0) / 3, -1, 1) * .6;
+    switch (e.type) {
+      case 'mote': m.mote(e.chain, side); if (e.chain % 3 === 1) this.drum('hat', .035, { rate: 1.3, pan: side }); break;
+      case 'leap': this.whoosh({ dur: .30, from: 420, to: 1500, v: .20 }); this.drum('frame', .16, { rate: 1.35 }); this.tone('harp', this.rung(0, 67), { v: .13 }); this.tone('harp', this.rung(2, 67), { t: t + .055, v: .13 }); break;
+      case 'glide': this.whoosh({ dur: .55, from: 900, to: 520, v: .16, q: .8 }); this.drum('clap', .07, { rate: .55 }); break;
+      case 'draft': this.whoosh({ dur: 1.5, from: 300, to: 2200, v: .26, peak: .6, out: this.far }); this.gliss({ n: 13, gap: .055, from: 60, v: .20 }); break;
+      case 'land': { const k = clamp(e.speed / 9); if (e.air < .12) break; this.drum('taiko', .10 + .30 * k, { rate: 1.55 - .25 * k }); this.drum('clap', .05 + .08 * k, { rate: .7 }); break; }
+      case 'perfect': this.tone('glass', this.rung(2, 76), { v: .20 }); this.tone('glass', this.rung(4, 76), { t: t + .07, v: .20 }); this.whoosh({ dur: .35, from: 1800, to: 3800, v: .06 }); break;
+      case 'feather': for (let i = 0; i < 6; i++) this.tone(i % 2 ? 'glass' : 'bell', this.rung(i + (i > 3 ? 1 : 0), 72), { t: t + i * .075, v: .24 - i * .012, pan: side * (1 - i / 6) }); this.whoosh({ dur: .9, from: 2400, to: 6200, v: .07, out: this.far }); m.dip(t, .62, .30); break;
+      case 'mult': { const n = e.value; for (let i = 0; i < Math.min(4, n); i++) this.tone('harp', this.rung(n - 2 + i, 69), { t: t + i * .05, v: .20 }); if (n >= 4) this.drum('crash', .05 + .03 * (n - 3), { to: this.far }); if (n === 5) { this.drum('boom', .30); this.gliss({ n: 12, gap: .024, from: 66, v: .13, name: 'harp', t: t + .1 }); } break; }
+      case 'ride': { const p = -(run?.zone?.dir || 1) * .7; this.whoosh({ dur: .8, from: 380, to: 1300, v: .24, pan: p, panTo: -p * .4, q: .8, out: this.far }); this.tone('harp', this.rung(0, 62), { v: .16, pan: p * .6 }); this.tone('harp', this.rung(1, 62), { t: t + .06, v: .16 }); this.tone('harp', this.rung(3, 62), { t: t + .12, v: .16, pan: -p * .4 }); break; }
+      case 'surge': this.gliss({ n: 17, gap: .026, from: 57, v: .24 }); this.whoosh({ dur: .9, from: 350, to: 2600, v: .32, q: .7, out: this.far }); this.drum('crash', .20, { to: this.far }); this.drum('boom', .48); break;
+      case 'gate': this.tone('bell', this.rung(0, 72), { v: .24, pan: side }); this.tone('bell', this.rung(2, 72), { t: t + .09, v: .16, pan: side }); this.whoosh({ dur: .5, from: 700, to: 1700, v: .16 }); break;
+      case 'close': { const p = run ? clamp(-run.vx, -1, 1) || .6 : .6; this.whoosh({ dur: .26, from: 2200, to: 700, v: .26, pan: p * .8, panTo: -p * .5, peak: .25 }); this.tone('lute', this.rung(3, 72), { v: .12, to: this.near }); break; }
+      case 'save': this.tone('kalimba', this.rung(1, 72), { v: .26 }); this.tone('kalimba', this.rung(3, 72), { t: t + .08, v: .26 }); this.whoosh({ dur: .4, from: 500, to: 1300, v: .14 }); break;
+      case 'teeter': this.whoosh({ dur: .5, from: 1500, to: 420, v: .16, pan: e.side * .6 }); this.beatAt = t; break;
+      case 'bump': this.drum('taiko', .50, { rate: e.what === 'bird' ? 1.7 : 1.15 }); if (e.what === 'pillar' || e.what === 'gate') { this.drum('frame', .40, { rate: .72, pan: -e.side * .4 }); this.drum('clap', .20, { rate: .8 }); } else if (e.what === 'bird') for (let i = 0; i < 4; i++) this.blip(2600 + i * 200, 1700, .07, .10, { t: t + i * .06, out: this.near }); else { this.drum('wood', .40, { rate: .55, pan: -e.side * .4 }); this.whoosh({ dur: .5, from: 3200, to: 1800, v: .16, pan: -e.side * .4 }); } m.dip(t, .40, .32); break;
+      case 'petal': for (let i = 0; i < 4; i++) this.tone('kalimba', this.rung([0, 2, 3, 5][i], 67), { t: t + i * .11, v: .24 }); break;
+      case 'fall': this.gliss({ n: 11, gap: .06, from: 55, down: true, v: .20 }); this.whoosh({ dur: 1.4, from: 1400, to: 220, v: .34, peak: .2, out: this.far }); this.call({ t: t + .42, dur: 1.5, path: [52, 84, 58], v: .26 }); this.drum('boom', .5, { t: t + 1.18 }); this.drum('taiko', .4, { t: t + 1.18, rate: .8 }); break;
+      case 'spout': this.whoosh({ dur: 1.0, from: 260, to: 2600, v: .36, peak: .45, q: .7, out: this.far }); this.gliss({ n: 12, gap: .055, from: 57, v: .20 }); this.call({ dur: .9, path: [70, 128], v: .16, bright: 900 }); break;
+      case 'caught': this.drum('taiko', .22, { rate: 1.4 }); this.tone('harp', this.rung(0, 60), { v: .2 }); this.tone('harp', this.rung(2, 60), { t: t + .05, v: .2 }); this.tone('harp', this.rung(3, 60), { t: t + .10, v: .2 }); break;
+      case 'finish': { this.drum('crash', .30, { to: this.far }); this.drum('boom', .60); this.gliss({ n: 20, gap: .034, from: 55, v: .26 }); const c = m.chordAt(t); c.pad.forEach((n, i) => { this.tone('choir', n + 12, { v: .10, len: 2.6, a: .25, r: 1.6, pan: (i - 1.5) * .3 }); }); this.tone('bell', this.rung(0, 72), { v: .30, t: t + .10 }); this.tone('bell', this.rung(3, 72), { v: .20, t: t + .42 }); break; }
+      case 'prompt': this.tone('glass', this.rung(1, 74), { v: .10 }); this.tone('glass', this.rung(3, 74), { t: t + .10, v: .10 }); break;
+      case 'mark': if (e.id?.startsWith('sky:')) { this.gliss({ n: 16, gap: .032, from: 60, v: .20 }); this.whoosh({ dur: 1.3, from: 400, to: 3000, v: .28, out: this.far }); this.drum('crash', .16, { to: this.far }); this.world = +e.id.slice(4); this.bank.need(...NEEDS[this.world]); m.play(this.world); m.player(); } break;
+    }
+  }
+  ui(kind = 'tap') { if (!this.ready) return; const t = this.now; this.drum('wood', .10, { rate: 1.6 }); (CHOICES[kind] || CHOICES.tap).forEach((k, i) => this.tone('kalimba', this.rung(k, 74), { t: t + .012 + i * .055, v: .15 })); }
+  chime(i) { if (!this.ready) return; const t = this.now, n = this.rung([1, 3, 5, 6, 7, 8][i % 6], 72); this.tone('bell', n, { v: .24 }); this.tone('glass', n + 12 > 100 ? n : n + 12, { t: t + .03, v: .16 }); this.whoosh({ dur: .5, from: 2600, to: 5200, v: .05, out: this.far }); if (i === 2) this.drum('crash', .07, { to: this.far }); }
+  whale(kind) {
+    if (!this.ready) return; const t = this.now, m = this.music;
+    if (kind === 'rise') { m.setMode(this.mode = 'story'); this.call({ t: t + .2, dur: 3.4, path: [46, 74, 98, 62], v: .36 }); this.call({ t: t + 2.2, dur: 1.9, path: [92, 138, 104], v: .10, bright: 900 }); this.whoosh({ dur: 4, from: 150, to: 900, v: .34, peak: .75, q: .6, out: this.far }); this.drum('swell', .30, { t: t + 2.3, to: this.far }); }
+    else if (kind === 'gulp') { this.drum('boom', .85); this.drum('taiko', .6, { rate: .72 }); this.blip(210, 58, .34, .30, { out: this.near }); this.blip(330, 120, .16, .14, { t: t + .12, out: this.near }); this.whoosh({ dur: .5, from: 1800, to: 160, v: .40, peak: .1 }); m.dip(t, .12, .9); this.call({ t: t + 1.1, dur: 2.2, path: [84, 60, 48], v: .18 }); }
+    else { this.call({ dur: 2.6, path: [60, 96, 146, 110], v: .30, bright: 900 }); this.whoosh({ dur: 1.8, from: 300, to: 3200, v: .34, peak: .5, q: .6, out: this.far }); this.gliss({ n: 20, gap: .06, from: 55, v: .22, t: t + .4 }); }
+  }
+  result(r, best) {
+    this.mode = 'rest'; if (!this.ready) return; const m = this.music, t = m.grid(this.now + .04, m.score?.beat || 4); m.setMode('rest'); const c = m.score?.rest[0].chords[0]; if (!c) return; const at = (k) => m.rung(c, 62, k), st = m.score.stepTime * 2;
+    if (r.won) { [0, 1, 2, 3, 4, 6].forEach((k, i) => this.tone('harp', at(k), { t: t + i * st * .5, v: .24 })); this.tone('bell', at(6), { t: t + 3 * st, v: .26 }); if (best) [5, 6, 7, 8, 9].forEach((k, i) => this.tone('glass', at(k), { t: t + 4 * st + i * .07, v: .16 })); }
+    else [5, 4, 2, 1].forEach((k, i) => this.tone('harp', at(k), { t: t + i * st, v: .20 }));
+  }
+
+  // --- every frame -------------------------------------------------------------------------
+  update(dt, run, view) {
+    if (!this.ready || !this.music) return; const now = this.now, m = this.music, playing = this.mode === 'run' && run, lost = playing && run.phase === 'lost'; if (playing) m.setMode(lost ? 'lost' : 'run'); if (!m.lead.kind && this.bank.raw.has('air')) m.player();
+    m.update(dt, now, { energy: playing ? run.flow : 0, colour: clamp(view?.colour ?? 1), surge: playing && run.surge > 0, ride: playing ? run.ride : 0, air: playing && !run.grounded && run.phase === 'run' ? run.air : 0, teeter: playing && run.teeter > .05 });
+    if (!this.bed) return; const b = this.bed, moving = playing && run.phase !== 'over', v = moving ? clamp(run.v / 17) : 0, glide = moving && run.gliding ? 1 : 0; this.set(b.rush, 'g', moving ? .010 + .075 * v * v + glide * .055 + (run.surge > 0 ? .04 : 0) : .012, now, .15); this.set(b.rush, 'f', 260 + 900 * v + glide * 650, now, .15);
+    let k = 0, dir = 1, ride = 0; if (moving && run.phase === 'run') { const w = run.zone; if (w) { k = clamp(Math.abs(run.windForce) / 7.5); dir = w.dir; } else { const next = run.course.winds.find((z) => z.a > run.s); if (next && next.a - run.s < 15) { k = (1 - (next.a - run.s) / 15) * .38; dir = next.dir; } } ride = run.ride; }
+    const sway = 1 + .22 * Math.sin(now * 2.3) + .13 * Math.sin(now * 5.1 + 1); this.set(b.gust, 'g', k * .22 * sway * (1 - ride * .35), now, .08); this.set(b.gust, 'f', 330 + 760 * k * sway, now, .1); if (k > .02) this.set(b.gust, 'p', -dir * .78, now, .12);
+    if (ride > .05) { const c = m.chordAt(now), top = c.pad[3] + 12; this.set(b.sing, 'f', 440 * 2 ** ((top - 69) / 12), now, .05); this.set(b.sing2, 'f', 440 * 2 ** ((c.pad[2] + 24 - 69) / 12), now, .05); } this.set(b.sing, 'g', ride * .55, now, .12); this.set(b.sing2, 'g', ride * ride * .42, now, .12); this.set(b.water, 'g', .030 * FALLS[this.world] * (.35 + .65 * m.colour) * (lost ? 1.6 : 1), now, .5);
+    if (playing && run.phase === 'run') { this.steps(run, view); this.near_(run, now); if (run.teeter > .05 && now >= (this.beatAt || 0)) { this.drum('boom', .30, { rate: 1.5 }); this.drum('boom', .18, { t: now + .13, rate: 1.35 }); this.beatAt = now + .36; } } this.small(now, playing);
+  }
+  /** Feet land where the animation puts them. */
+  steps(run, view) {
+    const n = Math.floor(((view?.stride ?? run.s * .98) - 1.75) / Math.PI); if (n === this.foot) return; const jump = Math.abs(n - this.foot) > 1; this.foot = n; if (jump || !run.grounded || run.v < 2) return; const pan = n % 2 ? .10 : -.10, k = .7 + this.rand() * .3, g = GROUND[this.world];
+    if (g === 'wood') { this.drum('frame', .085 * k, { rate: .92 + this.rand() * .12, pan }); this.drum('wood', .035 * k, { rate: .36 + this.rand() * .04, pan }); } else if (g === 'glass') { this.drum('tap', .05 * k, { rate: 1.5, pan }); this.tone('glass', this.rung(n % 2 ? 2 : 0, 84), { v: .022 * k, pan, to: this.near }); } else { this.drum('tap', .075 * k, { rate: .74 + this.rand() * .10, pan }); this.drum('shaker', .05 * k, { rate: .8 + this.rand() * .2, pan }); }
+  }
+  /** Birds announce themselves from their side. */
+  near_(run, now) { for (const o of run.course.obstacles) { if (o.s < run.s) continue; if (o.s > run.s + 19) break; if (o.type !== 'bird' || this.warned.has(o.id)) continue; this.warned.add(o.id); const p = clamp((o.x - run.x) / 2.5, -1, 1) * .7; for (let i = 0; i < 3; i++) this.blip(1500 + 240 * i, 2300 + 200 * i, .10, .13, { t: now + i * .13, pan: p, out: this.far, type: 'triangle' }); } }
+  /** The world answers when its colours return. */
+  small(now, playing) {
+    if (now < this.nextSmall) return; const w = this.world, c = this.music.colour, r = this.rand; this.nextSmall = now + .8 + r() * (w === 5 ? 1.2 : 3.4); if (c < .4 || this.mode === 'story') return; const pan = r() * 1.6 - .8, v = (playing ? .7 : 1) * (c - .3);
+    if (w === 0 || w === 1) { const base = 2500 + r() * 1700, n = 2 + r() * 4 | 0; for (let i = 0; i < n; i++) this.blip(base * (1 + r() * .16), base * (.78 + r() * .5), .05 + r() * .07, .045 * v, { t: now + i * (.09 + r() * .05), pan }); }
+    else if (w === 2 || w === 3) { const f = 700 + r() * 700; this.blip(f, f * 1.7, .055, .09 * v, { pan }); if (r() < .35) this.blip(f * 1.1, f * 1.9, .05, .05 * v, { t: now + .16, pan }); if (w === 3 && r() < .3) { const b = 620 + r() * 120; this.blip(b, b * .96, .22, .05 * v, { t: now + .3, pan: -pan }); this.blip(b * .84, b * .8, .34, .05 * v, { t: now + .62, pan: -pan }); } }
+    else if (w === 4) { if (r() < .5) this.tone('bell', this.rung(0, 60), { t: this.music.grid(now, 4), v: .05 * v, pan, to: this.distant }); } else this.tone('glass', this.rung(2 + r() * 5 | 0, 81), { t: this.music.grid(now, 2), v: .07 * v, pan, to: this.distant });
+  }
+}
