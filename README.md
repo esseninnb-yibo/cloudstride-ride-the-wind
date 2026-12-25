@@ -1,8 +1,8 @@
 # Cloudstride: Ride the Wind
 
-[![A traveler in a green cloak looks along a narrow stone road that winds towards floating gardens](assets/cover.jpg)](https://esseninnb-yibo.github.io/cloudstride-ride-the-wind/)
+[![A traveler in a green cloak looks along a narrow stone road that winds towards floating gardens](assets/cover.jpg)](https://yibo.work/)
 
-**[Play it in your browser](https://esseninnb-yibo.github.io/cloudstride-ride-the-wind/)**. Phone, tablet or computer, free, nothing to install. English and Chinese.
+**[Play it in your browser](https://yibo.work/)**. Phone, tablet or computer, free, nothing to install. English and Chinese.
 
 The wind is not your enemy. Lean into it and it carries you. Follow the last light along narrow skyways and paint six pale worlds back into colour.
 
@@ -45,4 +45,4 @@ Any static web server will do. For example, run `python -m http.server 8000` in 
 
 ---
 
-**中文**：[点这里直接玩](https://esseninnb-yibo.github.io/cloudstride-ride-the-wind/)，手机和电脑都可以，不用安装。迎着风倾斜，风就会带着你走；跟着光跑，把六个褪色的世界重新染上颜色。手机上单指左右拖是倾斜，点一下或上滑是跳，不松手就滑翔。也可以点“用身体玩”，站在摄像头前倾斜身体、张开双臂来玩；画面只在你的设备里识别，不保存、不上传。
+**中文**：[点这里直接玩](https://yibo.work/)，手机和电脑都可以，不用安装。迎着风倾斜，风就会带着你走；跟着光跑，把六个褪色的世界重新染上颜色。手机上单指左右拖是倾斜，点一下或上滑是跳，不松手就滑翔。也可以点“用身体玩”，站在摄像头前倾斜身体、张开双臂来玩；画面只在你的设备里识别，不保存、不上传。
