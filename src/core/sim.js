@@ -17,10 +17,11 @@ export const TEETER = .62;              // seconds to lean back in from the edge
  * Nothing here knows about the screen, sound or real time.
  */
 export class Run {
-  constructor(course, { traveler = 'aerin', petals = PETALS, relaxed = false, lessons = null } = {}) {
+  /** patience: seconds the path holds you beyond its edge, for controls that need longer to arrive (a camera). With it, open wings at the edge are enough to take off. */
+  constructor(course, { traveler = 'aerin', petals = PETALS, relaxed = false, lessons = null, patience = 0 } = {}) {
     this.course = course; this.traits = TRAVELER[traveler] || TRAVELER.aerin; this.travelerId = traveler;
     this.relaxed = relaxed; this.pace = relaxed ? .84 : 1; this.kerb = relaxed ? 1.4 : course.kerb;
-    this.steps = 0; this.time = 0; this.carry = 0; this.phase = 'run'; this.timer = 0; this.events = [];
+    this.patience = patience; this.steps = 0; this.time = 0; this.carry = 0; this.phase = 'run'; this.timer = 0; this.events = [];
     this.s = 0; this.v = course.speedAt(0) * .55; this.x = 0; this.vx = 0; this.y = 0; this.vy = 0;
     this.lean = 0; this.leanV = 0; this.grounded = true; this.air = 0; this.gliding = false; this.edgeFall = false; this.sailing = false;
     this.sinceFloor = 0; this.leapWish = 0; this.leapHeld = false; this.leapt = false; this.windForce = 0; this.zone = null; this.floor = null;
@@ -124,8 +125,8 @@ export class Run {
         if (near && this.sinceFloor === 0) this.balance(near, dt);
         else this.sinceFloor += dt;
       }
-      if (this.grounded && this.leapWish > 0) this.leap();
-      else if (this.sinceFloor >= MOVE.coyote) { this.grounded = false; this.vy = -.6; this.air = 0; this.leapt = false; this.teeter = 0; }
+      if (this.grounded && (this.leapWish > 0 || (this.patience && held && this.sinceFloor > 0))) this.leap();
+      else if (this.sinceFloor >= MOVE.coyote + this.patience) { this.grounded = false; this.vy = -.6; this.air = 0; this.leapt = false; this.teeter = 0; }
       if (draft && this.grounded) { this.grounded = false; this.vy = 2.4; this.air = 0; this.leapt = false; this.teeter = 0; }
       if (this.grounded) { this.y = 0; this.inDraft = false; this.gliding = false; return; }
     }
@@ -269,7 +270,7 @@ export class Run {
   }
   /** Things ahead of the return point can be met again; gathered light stays gathered. */
   rewind() {
-    const c = this.course; this.cursor.mote = 0;
+    const c = this.course; this.cursor.mote = this.cursor.floor = 0;       // the whale may carry you further back than the rules remember
     for (const list of [c.gates, c.obstacles]) for (const o of list) if (o.s > this.s + 3) this.passed.delete(o);
   }
 
