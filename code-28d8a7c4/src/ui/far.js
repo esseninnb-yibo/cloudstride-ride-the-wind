@@ -1,0 +1,66 @@
+import { h, icon, ICONS } from './dom.js';
+import { t } from '../data/strings.js';
+import { JOURNEY } from '../game/save.js';
+import { fit } from '../camera/fit.js';
+import { constellation, isPose } from './stars.js';
+import { Glass, Sign } from './mirror.js';
+import { Row } from './row.js';
+import { card, countUp, nameOf, num, plumes, stars } from './names.js';
+
+/**
+ * The pages for a player in front of a camera. They stand two metres away: a letter has to be twelve millimetres tall there, so a page says one thing
+ * at a time, shows the move beside the words, and is worked with the two verbs of the game: lean to choose, open your arms to go.
+ * The small buttons in the corner are for whoever stands at the computer.
+ */
+export const page = (S, name, spec, corner, body, row, back) => { const el = h('section.far-page.' + spec, {}, h('div.tools.near', {}, corner), body, row && !row.inside ? row.el : null); S.set(name, el, { row, back }); return el; };
+const small = (S, ic, label, go) => h('button.round', { title: label, 'aria-label': label, onclick: () => { S.game.audio.ui('tap'); go(); } }, icon(ic));
+export const word = (S, label, go, ic = null) => h('button.quiet', { onclick: () => { S.game.audio.ui('tap'); go(); } }, ic && icon(ic), label);
+/** The whole screen, for people who are far away from it. */
+export const whole = (S, said) => { if (!document.fullscreenEnabled) return null; const b = small(S, 'full', t('far.whole'), () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.catch?.(() => {})); if (said) { b.className = 'quiet'; b.append(h('span.wordy', {}, t('far.whole'))); } return b; };
+/** How this player presses a button: with the body, a hand, a finger or the keys. */
+export const wayOf = (S) => (S.game.camera.on ? S.game.camera.kind : S.game.input.home === 'touch' ? 'touch' : 'keys');
+export const lead = (S, items, at, turned = null) => new Row(wayOf(S), items, { at, onTurn: (i) => { S.primary = S.row.main; S.game.audio.ui('tap'); turned?.(i); } });
+
+const MOVES = { body: ['place', 'still', 'left', 'right', 'open'], hand: ['still', 'left', 'right', 'open'] }, HOLD = { place: .5, still: 0, left: .12, right: .12, open: .3 }, PATIENT = 8;
+/** Practise in front of the looking glass: you on the left, the traveler who copies you on the right, and below, in large words, the one thing to do now. */
+export function practicePage(S, from) {
+  const g = S.game, c = g.camera, kind = c.kind, glass = new Glass(kind), done = from === 'pause' || !!g.practised[kind], steps = MOVES[kind].map((move) => { const sign = move === 'place' ? null : new Sign(kind, move); return { move, sign, held: 0, got: done, el: h('li' + (done ? '.done' : ''), {}, sign ? sign.canvas : icon('place')) }; });
+  const back = () => { if (c.busy) c.stop(); g.backTo(from); }, other = kind === 'body' ? 'hand' : 'body', row = lead(S, [{ label: '', off: true, go: () => g.depart(from) }], 0);
+  const p = { from, kind, glass, steps, row, done, far: true, want: '', need: '', since: 0, stay: 0 };
+  page(S, 'camera', 'practise', [word(S, t('back'), back), word(S, t(`far.use.${other}`), () => { g.setting('eyes', other); c.start(other); S.camera(from); }), word(S, t('camera.stop'), () => { c.stop(); S.camera(from); }), whole(S, true)], h('div.show', {}, h('div.you', {}, glass.el, h('ol.steps', { 'aria-hidden': 'true' }, steps.map((s) => s.el)))), row, back);
+  glass.other.onclick = () => { g.audio.ui('tap'); c.swap().then(() => { if (c.on) g.setting('lens', c.device); }); }; return p;
+}
+/** Every frame of the practice page. */
+export function practise(S, p, time, dt) {
+  const g = S.game, c = g.camera, k = p.kind, r = c.reader, live = c.on, seen = live && r.seen, need = live ? fit(k, seen ? r.points : null, c.aspect) : ''; if (need !== p.need) { p.need = need; p.since = 0; } p.since += dt; if (p.since > .3) p.want = p.need;       // advice that flickers helps nobody
+  p.glass.update(c, time, live ? p.want : '');
+  if (seen && !p.done) {
+    p.stay += dt; const now = { place: !p.want || p.stay > PATIENT, still: r.settled, left: r.settled && r.lean < -.6, right: r.settled && r.lean > .6, open: r.settled && r.wide }, moved = p.steps.some((s) => s.got && !['place', 'still'].includes(s.move));
+    p.steps.forEach((s, i) => { if (s.got) return; s.held = now[s.move] ? s.held + dt : 0; if (s.held > HOLD[s.move] || (s.move === 'place' && moved)) { s.got = true; s.el.classList.add('done'); g.audio.chime(i); } }); if (p.steps.every((s) => s.got)) { p.done = true; g.learned(k); }
+  }
+  const at = p.steps.find((s) => !s.got), say = (key) => t(`far.${key}.${k}`), [label, note, move] = !live ? [c.status === 'loading' ? t('camera.loading', { n: Math.round(c.progress * 100) }) : t('camera.asking'), t('far.meanwhile'), 'still'] : !seen ? [say('come'), p.from === 'pause' ? say('lost') : '', 'still'] : at?.move === 'place' ? [t(`far.fit.${p.want || 'good'}`), p.want ? t(`far.fit.${p.want}Note`) : '', 'still'] : at ? [say(`do.${at.move}`), at.move === 'still' || at.move === 'open' ? say(`do.${at.move}Note`) : c.rate < 20 ? t('camera.dim') : '', at.move] : [t({ pause: 'resume', title: 'start' }[p.from] || 'onward'), r.wide && !S.game.wave.ready ? say('first') : p.want ? t(`far.fit.${p.want}`) : '', 'open'];
+  p.row.tell(label, note, { off: !(seen && p.done), move }); p.steps.forEach((s) => { s.el.classList.toggle('now', s === at && seen); s.sign?.update(0, true); }); return live ? r : null;
+}
+/** The end of a ride: stars and score from afar, and the way on in the middle of the row. */
+export function resultPage(S, { r, kind, id, news, fresh, ending }) {
+  const g = S.game, won = r.won, w = kind === 'w', fly = kind === 'f', after = w ? null : g.save.after(kind, id), home = won && !w && g.save.complete && (!after || !g.save.data.seen.finale), fact = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value)), total = h('strong', {}, '0'), long = fact(t('longest'), t('seconds', { n: r.longest.toFixed(r.longest < 10 ? 1 : 0) }));
+  const again = { label: t('again'), go: () => g.again() }, map = { label: t('stages'), go: () => g.map() }, leave = { label: t('leave'), go: () => g.title() }, next = home ? { label: t('onward'), go: () => g.finale() } : { label: t('next'), note: after && nameOf(after.kind, after.id), go: () => g.play(after.kind, after.id) }, row = lead(S, won && (after || home) ? [again, next, map] : [map, again, leave], 1);
+  page(S, 'result', 'outcome' + (g.pose ? '.kept' : ''), [small(S, 'share', t('challenge'), () => S.share(g.shareData(r, kind, id))), won || w ? small(S, 'image', t('postcard'), () => g.postcard(r, kind, id)) : null, small(S, 'close', t('leave'), () => g.title())], h('div.show', {}, h('div.panel.result', {}, h('small.label', {}, nameOf(kind, id)), h('h2', {}, won ? t('won') : w ? t('ended') : t('lost')), won ? stars(r.stars) : null, h('p.line', {}, won ? ending : w ? null : t('lostNote')),
+    h('div.sums', {}, h('div.total', {}, w ? h('p.dist', {}, h('b', {}, num(r.distance)), ' m') : null, total, news.best && r.score ? h('span.flag', {}, t('newBest')) : news.before.score ? h('span.was', {}, `${t('best')} ${num(news.before.score)}`) : null), h('dl', {}, fact(t('light'), w ? num(r.light) : Math.round(r.share * 100) + ' %'), w ? null : fact(t('feathers'), plumes(r.feathers)), fly ? fact(t('rings'), `${r.hoops}/${r.hoopCount}`) : w ? long : fact(t('perfects'), r.perfects))), fresh ? h('p.unlock', {}, fresh) : null)), row, () => g.title()); countUp(total, r.score);
+}
+export function titlePage(S, { challenge }) {
+  const g = S.game, d = g.save.data, next = g.save.next, first = !d.seen.lessons, where = challenge ? nameOf(challenge.kind, challenge.id) : nameOf(next.kind, next.id), row = lead(S, [{ label: t('far.windway'), note: d.windway.day === g.day && d.windway.dayScore ? num(d.windway.dayScore) : '', go: () => g.play('w') }, { label: t('party.menu'), note: t('party.few'), go: () => g.together() }, { label: t(challenge ? 'accept' : first ? 'start' : 'resume'), note: where, go: () => (challenge ? g.accept(challenge) : g.play(next.kind, next.id)) }, { label: t('stages'), go: () => g.map() }], 2);
+  page(S, 'title', 'hall', [...S.corner(), word(S, t('camera.stop'), () => { g.camera.stop(); g.title(); }), whole(S)], h('div.show', {}, h('div.logo', {}, h('h1', {}, t('title')), h('div', { html: ICONS.rule }), h('p.sub', {}, t('subtitle'))), h('p.tag', {}, challenge ? t('invite', { name: challenge.name || t('someone'), where, score: num(challenge.score) }) : t('tagline'))), row);
+}
+export function pausePage(S, why) {
+  const g = S.game, row = lead(S, [{ label: t('again'), go: () => g.again() }, { label: t('resume'), go: () => g.resume() }, { label: t('leave'), go: () => g.title() }], 1);
+  page(S, 'pause', 'rest', [word(S, t('settings'), () => g.settings('pause')), word(S, t('camera.practice'), () => g.cameraPage('pause')), whole(S)], h('div.show', {}, h('div.panel', {}, h('h2', {}, t('paused')), h('div', { html: ICONS.rule }), h('p.line', {}, why || S.help()))), row, () => g.resume());
+}
+/** All stages in the order of the journey, one large picture after the other. */
+export function galleryPage(S) {
+  const g = S.game, s = g.save, next = s.next, now = 'sf'.includes(g.kind || '-') && s.stages(g.kind)[g.id]?.stars ? s.after(g.kind, g.id) : next, leave = { go: () => g.title(), el: h('button.pick.leaf.leave', {}, icon('back'), h('b', {}, t('back')), h('span.slot')) };
+  const leaf = (kind, id) => { const w = kind === 'w', a = w ? null : s.stages(kind)[id], open = w || s.open(kind, id), slot = h('span.slot'), order = JOURNEY.findIndex((p) => p.kind === kind && p.id === id) + 1; return { off: !open, slot, go: () => g.play(kind, w ? null : id), el: h('button.pick.leaf' + (open ? '' : '.shut'), { 'aria-label': nameOf(kind, id) }, h('img', { src: card(w ? 'f' : kind, w ? 5 : id), alt: '', draggable: 'false' }), a && isPose(a.pose) ? seal(a.pose) : null, h('span.cap', {}, h('small', {}, w ? t('windwayNote') : `${order} · ${t(kind === 'f' ? 'glide' : 'skyway')}`), h('b', {}, nameOf(kind, id)), !open ? h('span.lock', {}, icon('lock'), t('locked')) : w ? null : h('span.low', {}, stars(a.stars), a.score ? h('em', {}, num(a.score)) : null)), slot) }; };
+  leave.slot = leave.el.querySelector('.slot'); const list = [leave, ...JOURNEY.map((p) => leaf(p.kind, p.id)), leaf('w')], row = new Row(g.camera.kind, list, { at: 1 + JOURNEY.findIndex((p) => p.kind === now.kind && p.id === now.id), spec: 'div.choices.gallery', onTurn: () => { S.primary = S.row.main; g.audio.ui('tap'); } }); row.inside = true;
+  page(S, 'map', 'leaves', [word(S, t('far.dress'), () => S.map(now.kind, true)), small(S, 'close', t('back'), () => g.title())], row.el, row, () => g.title());
+}
+function seal(pose) { const c = h('canvas.medal', { width: 200, height: 200 }); constellation(c.getContext('2d'), pose, 100, 100, 98, { time: 1 }); return c; }

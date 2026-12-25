@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Cloudstride: Ride the Wind</title>
-<meta name="description" content="Lean into the wind, glide on your cloak and paint a pale sky back into colour. A skyway runner for the browser.">
+<meta name="description" content="Spread your arms in front of your camera and glide through six painted skies. Keys, mouse, touch and gamepad work too. Free, in your browser.">
 <meta name="theme-color" content="#e6ead9">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,7 +14,7 @@
 <meta property="og:url" content="https://yibo.work/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Cloudstride: Ride the Wind">
-<meta property="og:description" content="Lean into the wind, glide on your cloak and paint a pale sky back into colour. Free, in your browser.">
+<meta property="og:description" content="Spread your arms. You are the glider. Play with your camera, keys, mouse or touch. Free, in your browser.">
 <meta property="og:image" content="https://yibo.work/assets/cover.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -22,54 +22,65 @@
 <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./assets/icon-180.png">
 <link rel="manifest" href="./app.webmanifest">
-<link rel="stylesheet" href="./style.css?v=32bb336d">
-<link rel="modulepreload" href="./code-32bb336d/src/main.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/view.js">
-<link rel="modulepreload" href="./code-32bb336d/vendor/three.module.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/paint.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/route.js">
-<link rel="modulepreload" href="./code-32bb336d/src/core/math.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/sky.js">
-<link rel="modulepreload" href="./code-32bb336d/src/data/worlds.js">
-<link rel="modulepreload" href="./code-32bb336d/src/core/course.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/ground.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/light.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/wind.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/things.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/fx.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/whale.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/finish.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/arc.js">
-<link rel="modulepreload" href="./code-32bb336d/src/core/sim.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/shade.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/figure/traveler.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/figure/soft.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/figure/cloak.js">
-<link rel="modulepreload" href="./code-32bb336d/src/data/cloaks.js">
-<link rel="modulepreload" href="./code-32bb336d/src/render/figure/model.js">
-<link rel="modulepreload" href="./code-32bb336d/src/data/windway.js">
-<link rel="modulepreload" href="./code-32bb336d/src/data/strings.js">
-<link rel="modulepreload" href="./code-32bb336d/src/game/save.js">
-<link rel="modulepreload" href="./code-32bb336d/src/game/ghost.js">
-<link rel="modulepreload" href="./code-32bb336d/src/game/input.js">
-<link rel="modulepreload" href="./code-32bb336d/src/camera/camera.js">
-<link rel="modulepreload" href="./code-32bb336d/src/camera/reader.js">
-<link rel="modulepreload" href="./code-32bb336d/src/audio/audio.js">
-<link rel="modulepreload" href="./code-32bb336d/src/audio/bank.js">
-<link rel="modulepreload" href="./code-32bb336d/src/audio/music.js">
-<link rel="modulepreload" href="./code-32bb336d/src/audio/lead.js">
-<link rel="modulepreload" href="./code-32bb336d/src/audio/scores.js">
-<link rel="modulepreload" href="./code-32bb336d/src/ui/hud.js">
-<link rel="modulepreload" href="./code-32bb336d/src/ui/dom.js">
-<link rel="modulepreload" href="./code-32bb336d/src/ui/mirror.js">
-<link rel="modulepreload" href="./code-32bb336d/src/camera/demo.js">
-<link rel="modulepreload" href="./code-32bb336d/src/ui/screens.js">
-<link rel="modulepreload" href="./code-32bb336d/src/ui/postcard.js">
+<link rel="stylesheet" href="./style.css?v=28d8a7c4">
+<link rel="modulepreload" href="./code-28d8a7c4/src/main.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/view.js">
+<link rel="modulepreload" href="./code-28d8a7c4/vendor/three.module.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/paint.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/route.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/core/math.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/sky.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/data/worlds.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/core/course.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/ground.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/light.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/wind.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/trail.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/things.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/fx.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/whale.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/finish.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/arc.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/core/sim.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/shade.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/stars.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/figure/traveler.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/figure/soft.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/figure/cloak.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/data/cloaks.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/figure/model.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/render/pace.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/data/flights.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/data/rounds.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/data/windway.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/data/strings.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/game/save.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/game/ghost.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/game/party.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/game/input.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/camera/camera.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/camera/reader.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/audio/audio.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/audio/bank.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/audio/music.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/audio/lead.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/audio/scores.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/hud.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/dom.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/mirror.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/camera/demo.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/screens.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/names.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/far.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/camera/fit.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/row.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/together.js">
+<link rel="modulepreload" href="./code-28d8a7c4/src/ui/postcard.js">
 </head>
 <body>
 <canvas id="stage" aria-label="Cloudstride"></canvas>
 <div id="ui"></div>
 <div id="boot"><img src="./assets/mark.svg" alt="" width="72" height="72"><p>Cloudstride</p><noscript>This game needs JavaScript.</noscript></div>
-<script type="module" src="./code-32bb336d/src/main.js"></script>
+<script type="module" src="./code-28d8a7c4/src/main.js"></script>
 </body>
 </html>
