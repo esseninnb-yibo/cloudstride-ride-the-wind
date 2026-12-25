@@ -9,7 +9,7 @@ export function clean(raw) {
     windway: { score: num(w.score, 0, 1e8, 0) | 0, distance: num(w.distance, 0, 1e6, 0) | 0, day: text(w.day, 10), dayScore: num(w.dayScore, 0, 1e8, 0) | 0, dayDistance: num(w.dayDistance, 0, 1e6, 0) | 0, dayGhost: text(w.dayGhost, 9000) },
     traveler: pick(r.traveler, ['aerin', 'lyra', 'faye'], 'aerin'), cloak: num(r.cloak, 0, 5, 0) | 0, name: text(r.name, 16),
     seen: { prologue: !!seen.prologue, lessons: !!seen.lessons, finale: !!seen.finale },
-    settings: { music: num(s.music, 0, 1, .8), sound: num(s.sound, 0, 1, .9), gentle: !!s.gentle, calm: typeof s.calm === 'boolean' ? s.calm : null, quality: pick(s.quality, ['auto', 'high', 'low'], 'auto'), lang: pick(s.lang, ['en', 'zh'], null), tilt: !!s.tilt },
+    settings: { music: num(s.music, 0, 1, .8), sound: num(s.sound, 0, 1, .9), gentle: !!s.gentle, calm: typeof s.calm === 'boolean' ? s.calm : null, quality: pick(s.quality, ['auto', 'high', 'low'], 'auto'), lang: pick(s.lang, ['en', 'zh'], null), tilt: !!s.tilt, eyes: pick(s.eyes, ['body', 'hand'], 'body'), lens: typeof s.lens === 'string' ? s.lens.slice(0, 200) : '' },
   };
 }
 /** Progress lives in this browser only. Private windows and strict frames fall back to memory. */
