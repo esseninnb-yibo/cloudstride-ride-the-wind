@@ -17,7 +17,7 @@ const FLIGHTS = [
   // 2. Wind over the meadows: lean into it and it carries you up.
   () => new Course({ seed: 103, speed: 11.8, width: 4, world: 1, lead: 18, bloom: .55 })
     .sky().thermal({ top: 8 }).soar(34, { to: -.6 }).prompt('lift').soar(60, { wind: [1, 5.4] }).soar(30, { to: 1, rings: [.7] }).soar(60, { to: .6, wind: [-1, 5.8] })
-    .soar(56, { to: 0, fold: [[10, 22]], rings: [.88], feather: [.36, 1.7, 0] })
+    .prompt('pull').soar(56, { to: 0, fold: [[10, 22]], rings: [.88], feather: [.36, 1.7, 0] })
     .thermal({ top: 9 }).soar(60, { sway: 2.2, rings: [.25, .75] }).soar(64, { to: -1.4, wind: [1, 6.4], rings: [.55] }).soar(52, { to: 1.6, fold: [[8, 19]], birds: [[.82, -1]] })
     .thermal({ top: 9 }).soar(50, { to: 0, sway: 1.2, until: .9 }).isle(20)
     .thermal({ top: 7 }).soar(48, { wind: [-1, 6.2] }).soar(48, { wind: [1, 6.2] }).soar(66, { to: -1.6, sway: 1.4, fold: [[12, 27]], rings: [.88], feather: [.5, -1.6, .2] })

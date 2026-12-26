@@ -74,7 +74,8 @@ class Game {
   }
   /** From any page onto the path. ghost: whoever flies along, one or several. */
   async ride({ course, seed, world, story = false, run, ghost = null, label, best = 0, mine = null, banner, repeat }) {
-    const token = ++this.token, v = this.view; this.forgetPose(); this.paused = false; this.screens.clear(); this.input.start(); this.state = 'intro'; this.leaving = false; this.hud.off(); this.audio.hold(false); v.whale.distant = false; this.audio.scene('run', world); await this.stage(course, token, { seed }); if (token !== this.token) return;
+    const token = ++this.token, v = this.view; if (this.save.data.settings.tilt && !this.input.tiltOn && !this.camera.on) { await this.steer(); if (token !== this.token) return; }
+    this.forgetPose(); this.paused = false; this.screens.clear(); this.input.start(); this.state = 'intro'; this.leaving = false; this.hud.off(); this.audio.hold(false); v.whale.distant = false; this.audio.scene('run', world); await this.stage(course, token, { seed }); if (token !== this.token) return;
     if (story) { await this.prologue(token); if (token !== this.token) return; this.save.data.seen.prologue = true; this.save.store(); }
     v.drain = null; this.run = new Run(course, run); this.recorder = new Recorder(); this.ghost = ghost; v.shade.set(ghost); this.passedGhost = false; v.restart(); v.heroGoal = 0; if (repeat) v.hero = 0; this.hud.begin(this.run, { label, best, mine, ghosts: v.shade.all }); this.hud.announce(banner[0], story ? t('homeward') : banner[1]); this.state = 'run'; this.steady(); this.audio.begin(this.run);
   }
@@ -110,17 +111,18 @@ class Game {
     this.screens.story(w, end, this.input.scheme === 'touch', 6.4, this.save.data.skyways.map((s, i) => this.save.data.flights[i].pose || s.pose)); this.audio.scene('finale', 0); this.audio.whale('release');
     this.scene = (dt) => { if (token !== this.token) { this.scene = null; leave(); return; } t0 += dt; v.drain = 1; const open = ease(t0, 1.8, 2.6) * (1 - ease(t0, 15.4, 16.2)); v.whale.far(v, { rise: ease(t0, 0, 1.8), close: 1 - open, sink: ease(t0, 16.6, 19.4), x: 15 }); if (open > .7 && !this.calm) v.breath(false, 2, PALETTE[v.world]); if (n < order.length && t0 > 2.6 + n * 1.95) { v.showing = order[n]; this.audio.chime(n % 6); n++; } if (t0 > 23) end(); };
   }
-  prompt(id, values) { this.prompted = id; this.promptValues = values; this.hud.say(id, this.input.scheme, values); }
+  prompt(id, values) { this.prompted = id; this.promptValues = values; this.hud.say(id, this.input.words, values); }
   unprompt(id) { if (id && this.prompted !== id) return; this.prompted = null; this.hud.unsay(id); }
 
   event(e) {
     const r = this.run, h = this.hud; this.view.event(e, r); this.audio.event(e, r);
     switch (e.type) {
-      case 'prompt': { const dir = r.course.winds.find((w) => w.b > r.s)?.dir || 1; this.prompt(e.id, { from: dir > 0 ? t('left') : t('right'), key: dir > 0 ? 'A' : 'D' }); this.promptUntil = r.time + ({ wind: 6.5, wind2: 6.5, flap: 6, dive: 6.5, lift: 6.5 }[e.id] || 4.2); break; }
+      case 'draft': case 'caught': this.input.fingers.rise(); break; case 'leap': if (r.lesson === 'glide' && !r.leapHeld) this.input.fingers.rise(); break;       // the first lesson leaps for whoever waits at the edge; a thumb that rests on the glass already does what the hint asks for
+      case 'prompt': { const words = STRINGS.prompt[e.id]; if (!Array.isArray(words) && !words.keys && !words[this.input.words]) break; const dir = r.course.winds.find((w) => w.b > r.s)?.dir || 1; this.prompt(e.id, { from: dir > 0 ? t('left') : t('right'), key: dir > 0 ? 'A' : 'D' }); this.promptUntil = r.time + ({ wind: 6.5, wind2: 6.5, flap: 6, dive: 6.5, lift: 6.5, pull: 6.5 }[e.id] || 4.2); break; }
       case 'perfect': h.pop(t('pop.perfect'), e.points); break; case 'close': h.pop(t('pop.close'), e.points); break; case 'gate': h.pop(t('pop.gate'), e.points); break; case 'save': h.pop(t('pop.save'), e.points); break;
       case 'ring': h.pop(e.row > 1 ? t('pop.rings', { n: e.row }) : t('pop.ring'), e.points, e.row > 4 ? 'big' : ''); this.buzz(14); break; case 'swoop': h.pop(t('pop.swoop'), e.points); break;
       case 'surge': h.pop(t('pop.surge'), e.points + e.ride, 'big'); this.buzz(20); break; case 'feather': h.pop(t('pop.feather'), e.points, 'big'); this.buzz(30); break; case 'petal': h.pop(t('pop.petal')); break; case 'chip': h.pop(t('pop.chip'), 0, 'big'); break; case 'mult': if (e.value >= 3) h.pop(t('pop.mult', { n: e.value }), 0, 'flow'); break;
-      case 'bump': this.hitch = this.calm ? 0 : .06; this.buzz(60); break; case 'land': this.input.landed(); if (!e.perfect && e.speed > 5) this.buzz(12); break; case 'fall': this.buzz([30, 40, 80]); if (this.input.watched && !this.told && r.petals > 0) { this.told = true; this.prompt('beat'); this.promptUntil = r.time + 7; } break;
+      case 'bump': this.hitch = this.calm ? 0 : .06; this.buzz(60); break; case 'land': this.input.fingers.landed(); if (!e.perfect && e.speed > 5) this.buzz(12); break; case 'fall': this.buzz([30, 40, 80]); if (this.input.watched && !this.told && r.petals > 0) { this.told = true; this.prompt('beat'); this.promptUntil = r.time + 7; } break;
       case 'mark': if (e.id.startsWith('sky:')) h.announce(placeName(+e.id.slice(4)), t('metres', { n: Math.round(r.s) })); break;
       case 'finish': if (this.input.watched && this.camera.reader.seen) this.posing = 0; h.pop(t('pop.finish'), e.points, 'big'); this.unprompt(); this.view.orbitGoal = this.calm ? 0 : this.posing !== null ? -.27 : .32; setTimeout(() => { if (this.run === r) h.hide(); }, 1500); break; case 'over': this.finished(r); break;
     }
@@ -145,7 +147,7 @@ class Game {
   pauseScreen(lost = false) { if (this.state !== 'run' || this.run.phase === 'over') return; this.halt(); this.screens.pause(lost); }
   /** Arms that are open because they pressed a button are not a leap yet. */
   steady() { if (this.input.watched && this.camera.reader.held) this.run.leapHeld = true; }
-  resume() { if (this.lostContext) return location.reload(); this.paused = false; this.screens.clear(); this.input.start(); this.steady(); this.audio.hold(false); this.last = performance.now(); }
+  resume() { if (this.lostContext) return location.reload(); this.paused = false; this.screens.clear(); this.input.start(this.run.gliding && !this.input.watched ? 1 : 0); this.steady(); this.audio.hold(false); this.last = performance.now(); }
   key(code, e) {
     if (code === 'KeyM') return this.mute(!this.muted); const s = this.screens; if (s.any && this.state === 'story') { e?.preventDefault(); return s.any(); } if (this.state === 'run' && !this.paused) { if (code === 'Escape' || code === 'KeyP') this.pauseScreen(); else if (code === 'KeyR' && this.run.phase !== 'over' && this.run.time > .6) this.again(); return; }
     if (code === 'Escape' && s.back) { s.back(); return; } const way = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[code]; if (way && s.row) { e?.preventDefault(); s.row.turn(way); return; } if (code === 'KeyR' && this.state === 'result' && s.name === 'result') return this.again(); if ((code === 'Enter' || code === 'Space') && s.primary && !(document.activeElement instanceof HTMLButtonElement && s.root.contains(document.activeElement)) && !(document.activeElement instanceof HTMLInputElement)) { e?.preventDefault(); s.primary.click(); }
@@ -158,7 +160,9 @@ class Game {
   }
   mute(on) { this.muted = on; this.audio.mute(on); }
   language(id) { setLanguage(id); this.save.data.settings.lang = id; this.save.store(); this.screens.title({ challenge: this.challenge }); }
-  setting(key, value) { const s = this.save.data.settings; s[key] = value; this.save.store(); if (key === 'music' || key === 'sound') this.audio.volume(s.music, s.sound); if (key === 'calm') this.view.calm = value; if (key === 'quality') this.view.setQuality(value); if (key === 'tilt') this.input.enableTilt(value); if (key === 'eyes') this.camera.kind = value; }
+  setting(key, value) { const s = this.save.data.settings; s[key] = value; this.save.store(); if (key === 'music' || key === 'sound') this.audio.volume(s.music, s.sound); if (key === 'calm') this.view.calm = value; if (key === 'quality') this.view.setQuality(value); if (key === 'eyes') this.camera.kind = value; if (key === 'tilt') return this.steer(); }
+  /** As chosen: the thumb steers, or the phone itself. Has to be called right from a tap, because some phones ask their owner first. */
+  async steer() { const s = this.save.data.settings, why = await this.input.enableTilt(s.tilt); if (!why) return; s.tilt = false; this.save.store(); this.screens.toast(t('steer.' + why)); }
   chooseTraveler(id) { this.save.data.traveler = id; this.save.store(); this.dress(); } chooseCloak(i) { this.save.data.cloak = i; this.save.store(); this.dress(); }
   dress() { this.view.setTraveler(this.save.data.traveler, this.save.data.cloak); if (this.run) this.run = Object.assign(new Run(this.run.course, { traveler: this.save.data.traveler }), { v: 0 }); }
 
@@ -166,7 +170,7 @@ class Game {
   help() { const r = this.run, on = this.input.watched; r.patience = on ? clamp(this.camera.delay + .1, .2, .32) : 0; r.grace = on ? helping(r.course, r.falls) : 0; }
   frame(now) {
     requestAnimationFrame((n) => this.frame(n)); const gap = now - this.beat; this.beat = now; if (!document.hidden && this.view.pace.beat(gap, !this.view.traveler)) return; const from = performance.now(), ms = now - this.last; this.last = now; const dt = clamp(ms / 1000, 0, .05); if (!this.run || !this.view.course || this.lostContext) return; const running = this.state === 'run' && !this.paused; this.camera.heed(running ? 'first' : !this.party ? 'any' : this.paused || this.screens.name === 'turn' ? 'middle' : 'first'); this.camera.tick(); this.beckon(dt); if ((running || this.camera.on) && !this.paused && this.view.watch(ms, this.work, this.camera.on ? this.camera.pace : 0)) this.camera.took = [];
-    if (running) { const input = this.input.read(dt); this.help(); this.missing = this.input.watched && !this.camera.reader.seen && this.run.phase !== 'finish' ? this.missing + dt : 0; if (this.missing > 1.3) { this.missing = 0; this.pauseScreen(true); } if (this.hitch > 0) this.hitch -= dt; else { this.run.tick(dt, input); this.recorder.watch(this.run); } for (const e of this.run.drain()) this.event(e); this.coach(); this.race(); this.versus(); }
+    if (running) { const input = this.input.read(dt, this.run); this.help(); this.missing = this.input.watched && !this.camera.reader.seen && this.run.phase !== 'finish' ? this.missing + dt : 0; if (this.missing > 1.3) { this.missing = 0; this.pauseScreen(true); } if (this.hitch > 0) this.hitch -= dt; else { this.run.tick(dt, input); this.recorder.watch(this.run); } for (const e of this.run.drain()) this.event(e); this.coach(); this.race(); this.versus(); }
     else if (this.state === 'result' && this.run.phase === 'over') { /* the beacon keeps shining */ }
     if (this.posing !== null && !this.paused) this.strike(dt);
     const you = this.screens.watch(now / 1000, dt) || ((running || this.state === 'result') && this.input.watched && this.camera.reader.seen ? this.camera.reader : null); if (you && this.state === 'title') this.run.lean = approach(this.run.lean, you.lean * .34, 12, dt);

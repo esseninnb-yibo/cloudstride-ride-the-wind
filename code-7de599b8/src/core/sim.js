@@ -16,7 +16,7 @@ export const HELP = Object.freeze({ stage: [.75, .45, .35, .3, .25, .2], fall: .
 const HOME = { room: .3, far: 1.7, pull: 26 };       // metres inside the edge that feel safe, metres beside it that can still be saved, strength of the helping wind
 
 /**
- * Fixed-step, deterministic run. Input is { lean: -1..1, leap: held? } per step.
+ * Fixed-step, deterministic run. Input is { lean: -1..1, leap: held?, open? } per step. open holds the cloak open like a held leap, but never starts one: a thumb that comes back to the glass in the air.
  * Nothing here knows about the screen, sound or real time.
  */
 export class Run {
@@ -37,7 +37,7 @@ export class Run {
     this.feathers = []; this.falls = 0; this.bumps = 0; this.perfects = 0; this.rides = 0; this.ridden = 0; this.closeCalls = 0; this.bestMult = 1; this.chain = 0; this.bestChain = 0; this.chainTimer = 0;
     this.cursor = { mote: 0, prompt: 0, mark: 0, floor: 0 }; this.passed = new Set();
     this.sky = null; this.base = 0; this.fold = 0; this.breath = 1; this.hoops = 0; this.row = 0; this.aloft = 0; this.longest = 0;       // open sky: seconds with closed wings, breath for the next beat, rings, seconds in the air
-    this.lessons = lessons; this.slow = 1; this.lesson = null; this.waited = 0; this.glided = 0; this.result = null;
+    this.lessons = lessons; this.slow = 1; this.lesson = null; this.lifted = false; this.glided = 0; this.result = null;
   }
   get multiplier() { return 1 + Math.min(4, Math.floor(this.flow * 5 + 1e-9)); }
   get progress() { return this.course.endless ? 0 : clamp(this.s / this.course.length); }
@@ -76,7 +76,7 @@ export class Run {
   }
   step(input) {
     const dt = MOVE.step; this.steps++; this.time = this.steps * dt; this.timer += dt; this.course.ensure(this.s);
-    const held = !!input.leap, pressed = held && !this.leapHeld; this.leapHeld = held;
+    const leap = !!input.leap, held = leap || !!input.open, pressed = leap && !this.leapHeld; this.leapHeld = leap;
     this.leapWish = pressed ? MOVE.buffer : Math.max(0, this.leapWish - dt);
     if (this.phase === 'run') this.move(clamp(input.lean || 0, -1, 1), held, pressed, dt);
     else if (this.phase === 'lost') this.fallStep(dt);
@@ -203,7 +203,7 @@ export class Run {
   }
   leap() {
     this.vy = MOVE.leap * this.traits.leap; this.grounded = false; this.leapWish = 0; this.air = 0; this.leapt = true; this.teeter = 0; this.sinceFloor = 0;
-    this.gliding = false; this.emit('leap'); if (this.lessons) this.lessons.leap = true;
+    this.gliding = false; this.emit('leap'); if (this.lessons && !this.lifted) this.lessons.leap = true; this.lifted = false;
   }
   land() {
     const speed = -this.vy, long = this.air; this.y = 0; this.vy = 0; this.grounded = true; this.gliding = false; this.sinceFloor = 0; this.inDraft = this.sailing = false;
@@ -358,7 +358,7 @@ export class Run {
       const edge = this.edgeAhead(3.4);
       if (edge && (!L.leap || (edge.len > 6.4 && !L.glide))) {
         slow = clamp(edge.d / 3.4, .07, 1); this.lesson = edge.len > 6.4 ? 'glide' : 'leap';
-        if (edge.d < .28 && !pressed && ++this.waited > 40) { this.leapWish = MOVE.buffer; this.waited = 0; }
+        if (edge.d < .28 && this.leapWish <= 0) { this.leapWish = MOVE.buffer; this.lifted = true; }       // whoever does not know yet how to leap is lifted off, as often as it takes
       }
     } else if (!this.grounded && this.lesson === 'glide' && !L.glide) {
       if (held && this.gliding) { this.glided += MOVE.step; if (this.glided > .4) L.glide = true; }
