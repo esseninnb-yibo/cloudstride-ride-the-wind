@@ -1,5 +1,6 @@
 import * as T from '../../../vendor/three.module.js';
 import { OUT, PAINT, painted } from '../paint.js';
+import { unpack } from '../packed.js';
 import { Tail } from './soft.js';
 import { approach, clamp, lerp } from '../../core/math.js';
 // The sculpted travelers. tools/figure/build.py makes their files: one mesh on 23 bones, and for every limb "no rotation" means hanging straight down.
@@ -10,16 +11,11 @@ export function figure(id) {
   if (!kept.has(id)) kept.set(id, read(id).then((file) => (t, config) => sculpt(t, config, file)).catch(() => { kept.delete(id); return import('./drawn.js').then((m) => m.build); })); return kept.get(id);
 }
 async function read(id) {
-  const at = `./assets/figures/${id}`, [file, map] = await Promise.all([fetch(at + '.fig').then(unpack), loader.loadAsync(at + '.webp')]); map.colorSpace = T.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; return { ...file, map };
+  const at = `./assets/figures/${id}`, [file, map] = await Promise.all([fetch(at + '.fig').then(dressed), loader.loadAsync(at + '.webp')]); map.colorSpace = T.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; return { ...file, map };
 }
-export async function unpack(answer) {
-  if (!answer.ok) throw new Error(`${answer.status} ${answer.url}`); const data = await new Response(answer.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), bytes = new Uint8Array(data), n = new DataView(data).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + n))), { count, low, size } = info; let at = 4 + n;
-  // Columns of differences to the vertex before; the wide ones keep their low and high bytes apart. That packs well.
-  const wide = (columns, rows) => { const all = columns * rows, out = new Uint16Array(all); for (let c = 0, i = 0; c < columns; c++) for (let r = 0, sum = 0; r < rows; r++, i++) out[i] = sum = (sum + bytes[at + i] + (bytes[at + all + i] << 8)) & 65535; at += all * 2; return out; };
-  const narrow = (columns, rows) => { const out = new Uint8Array(columns * rows); for (let c = 0, i = 0; c < columns; c++) for (let r = 0, sum = 0; r < rows; r++, i++) out[i] = sum = (sum + bytes[at + i]) & 255; at += out.length; return out; };
-  const a = wide(5, count), b = narrow(14, count), g = new T.BufferGeometry(), put = (name, array, items, normal, fill) => { for (let r = 0; r < count; r++) for (let c = 0; c < items; c++) array[r * items + c] = fill(c, r); g.setAttribute(name, new T.BufferAttribute(array, items, normal)); };
-  put('position', new Float32Array(count * 3), 3, false, (c, r) => low[c] + a[c * count + r] / 65535 * size[c]); put('uv', new Float32Array(count * 2), 2, false, (c, r) => a[(3 + c) * count + r] / 65535); put('normal', new Float32Array(count * 3), 3, false, (c, r) => (b[c * count + r] << 24 >> 24) / 127);
-  put('aWear', new Uint8Array(count * 4), 4, true, (c, r) => (c < 3 ? b[(3 + c) * count + r] : 0)); put('skinIndex', new Uint8Array(count * 4), 4, false, (c, r) => b[(6 + c) * count + r]); put('skinWeight', new Uint8Array(count * 4), 4, true, (c, r) => b[(10 + c) * count + r]); g.setIndex(new T.BufferAttribute(wide(1, info.index), 1)); return { info, geometry: g };
+/** What the travelers carry besides their shape: how they are worn, and their bones. */
+export async function dressed(answer) {
+  const { info, b, count, put, geometry } = await unpack(answer, 14); put('aWear', new Uint8Array(count * 4), 4, true, (c, r) => (c < 3 ? b[(3 + c) * count + r] : 0)); put('skinIndex', new Uint8Array(count * 4), 4, false, (c, r) => b[(6 + c) * count + r]); put('skinWeight', new Uint8Array(count * 4), 4, true, (c, r) => b[(10 + c) * count + r]); return { info, geometry };
 }
 
 // The bright sky ahead lights the front of a traveler, so that a face is never grey.

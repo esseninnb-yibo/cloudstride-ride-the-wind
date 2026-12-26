@@ -59,7 +59,7 @@ export class Windway extends Course {
     this.line(14); const from = this.s, wild = this.heat; this.sky({ soft: 1 - wild * .7 }).thermal({ top: 10 + wild * 3 }).fly(wild); if (this.ref.y < 5) this.thermal({ top: 9 + wild * 3 }).soar(16 * this.speed / 9.4);
     this.region++; this.world = (this.world + 1) % 6; this.width = this.w = Math.max(1.7, 3.6 - this.region * .2); this.speed = Math.min(25, 9.4 + this.region * 1.35);
     this.regions.push({ a: this.s, x: this.x, y: CHEST + this.ref.y, world: this.world, speed: this.speed }); this.mark('sky:' + this.world);
-    this.soar(18 * this.speed / 9.4); if (this.ref.y < 8) this.thermal({ top: 10 + wild * 3 }); this.fly(wild).soar(60, { to: this.x + this.turn() * .8, until: .9 }).shore(20);
+    this.soar(18 * this.speed / 9.4); if (this.ref.y < 8) this.thermal({ top: 10 + wild * 3 }); this.mark('whale').fly(wild).soar(60, { to: this.x + this.turn() * .8, until: .9 }).shore(20);
     this.flown += this.s - from; this.next = this.walked + REGION;
   }
   /** One figure in the open sky. Everything takes the same time, however fast the wind has become. */

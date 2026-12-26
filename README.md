@@ -38,6 +38,8 @@ Choose **Play with your body** on the title page and stand in front of a camera.
 - **Six skyways** of 45 to 75 seconds. Each world brings something new: rivers of wind, arches, swaying bridges, tilting ground, low gravity.
 - **Six flights** without any ground, only wind, rings and rock spires: one above every world.
 - **Play together**, two to four people on one device. Everyone flies the same sky in turn, and whoever flew before you comes along as a light, or as a figure made of stars when you play with your bodies.
+- **The cloud whale.** It swallowed the colours of the sky, and yet it catches you whenever you fall. It surfaces once in every stage, and in a flight it swims along beside you for a while. Why it did it is for you to find out.
+- **Voices**: a narrator and three travelers, each with a mind of their own, speak English. Subtitles in English or Chinese. In front of the camera they tell you what to do next.
 - **The Windway of the Day**, endless, new every day and the same for everyone.
 - **Challenge links**: a friend opens your link and races your recorded flight.
 - A gentle mode, and a setting for less motion.
@@ -45,11 +47,12 @@ Choose **Play with your body** on the title page and stand in front of a camera.
 ## How it is made
 
 - Plain JavaScript modules and [three.js](https://threejs.org) r169. No build step, no game server, no accounts and no tracking in the game. Progress stays in your browser.
-- The three travelers were drawn with GPT Image and sculpted and rigged with [Hyper3D Rodin](https://hyper3d.ai). Their running, leaping and gliding, the long cloak, the hair and the skirts are computed live in the wind of the game.
+- The three travelers and the cloud whale were drawn with image models in [Meshy](https://www.meshy.ai) and sculpted with [Hyper3D Rodin](https://hyper3d.ai). Their running, leaping and gliding, the long cloak, the hair and the skirts are computed live in the wind of the game, and so are the jaw, the fins and the tail of the whale.
 - Body and hand control uses [MediaPipe](https://github.com/google-ai-edge/mediapipe), served with the game and loaded only when you ask for it.
-- All sound is computed in the browser: six pieces of music on one theme, and a wind you hear from the side it blows from.
+- The voices and the calls of the whale were made with [ElevenLabs](https://elevenlabs.io). The game plays the calls like an instrument: each one is tuned to the harmony of the music at that very moment.
+- All other sound is computed in the browser: six pieces of music on one theme, and a wind you hear from the side it blows from.
 - A challenge link carries the whole flight as a short text after the `#`, so no server ever sees it.
-- Made by one human and several AIs. The worlds too were painted with generative image models. Code, movement, wind and music were written together with Claude.
+- Made by one human and several AIs. The worlds too were painted with generative image models. Code, words, movement, wind and music were written together with Claude.
 
 ## Run it yourself
 
@@ -57,12 +60,14 @@ Any static web server will do. For example, run `python -m http.server 8000` in 
 
 ## Rights
 
-© 2026 esseninnb-yibo. The game, its pictures, code and music are not under an open licence: please play it and link to it, but ask before you reuse anything. three.js belongs to its authors and is used under the [MIT licence](vendor/THREE-LICENSE.txt), and MediaPipe belongs to Google and is used under the [Apache licence 2.0](vision/0.10.35/LICENSE).
+© 2026 esseninnb-yibo. The game, its pictures, voices, code and music are not under an open licence: please play it and link to it, but ask before you reuse anything. three.js belongs to its authors and is used under the [MIT licence](vendor/THREE-LICENSE.txt), and MediaPipe belongs to Google and is used under the [Apache licence 2.0](vision/0.10.35/LICENSE).
 
 ---
 
 **中文**：[点这里直接玩](https://yibo.work/)，手机和电脑都可以，不用安装。点“用身体玩”，站到摄像头前：身体倾斜就转向，张开双臂就起飞，一直张着就滑翔。站在两米外也看得清，从头到尾不用碰电脑。画面只在你的设备里识别，不保存、不上传。
 
 迎着风倾斜，风就会带着你走；跟着光，把六个褪色的世界重新染上颜色。一共六条云路、六场没有路的滑翔，还有每天一条的无尽风路。点“一起玩”，2 到 4 个人可以轮流飞同一段天空，先飞的人会变成星星陪你飞。
+
+人物说英文，配中文字幕。云鲸每一关都会出现一次，滑翔时还会陪你并排飞一段。
 
 不用摄像头也能玩。手机上单指左右拖是转弯，点一下或上滑是跳，跳起来后按住屏幕就滑翔；到了没有路的天空里，按住就飞，松手就俯冲。也可以在首页选“倾斜手机”来转弯。电脑上用 A、D 和空格。

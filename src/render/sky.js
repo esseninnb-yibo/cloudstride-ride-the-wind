@@ -44,25 +44,27 @@ export class Sky {
     this.scale.set(tall * zoom, wide * zoom); const roomX = (1 - this.scale.x) / 2, roomY = (1 - this.scale.y) / 2;
     u.uPan.value.set(clamp(view.yaw * .30, -roomX, roomX), clamp(.10 * (1 - this.scale.y) + view.pitch * .5 + .012, -roomY, roomY));
     u.uPush.value = .05 + .05 * Math.sin(view.time * .11) * (view.calm ? 0 : 1) * .3;
-    G.uTime.value = view.time; this.clouds.update(view); this.scenery.root.visible = !view.whale.distant; this.scenery.update(view);
+    G.uTime.value = view.time; this.clouds.update(view); this.scenery.show(!view.whale.distant, dt); this.scenery.update(view);
   }
 }
 
 /** Islands, spires and crystals cut from the paintings drift past beside the path. */
 class Scenery {
   constructor(scene, low) {
-    this.root = new T.Group(); scene.add(this.root); this.kinds = WORLDS.map(() => []); this.slots = []; this.step = 12.5; const geometry = new T.PlaneGeometry(1, 1);
+    this.root = new T.Group(); scene.add(this.root); this.kinds = WORLDS.map(() => []); this.slots = []; this.step = 12.5; this.here = { value: 1 }; const geometry = new T.PlaneGeometry(1, 1);
     this.ready = fetch('./assets/props/props.json').then((r) => r.json()).then((list) => {
       for (const p of list) this.kinds[p.world].push({ ...p, aspect: p.w / p.h, material: null });
     }).catch(() => {});
     for (let i = 0; i < (low ? 16 : 28); i++) { const m = new T.Mesh(geometry); m.visible = false; m.frustumCulled = false; this.root.add(m); this.slots.push(m); }
   }
+  /** The whale has the sky to itself in its great scenes. Then the islands come back softly. */
+  show(on, dt) { this.root.visible = on; this.here.value = on ? Math.min(1, this.here.value + dt / 1.6) : 0; }
   material(kind) {
     return kind.material ||= painted({
-      uniforms: { uMap: { value: texture('./assets/props/' + kind.file).map } }, transparent: true, depthWrite: false, side: T.DoubleSide,
+      uniforms: { uHere: this.here, uMap: { value: texture('./assets/props/' + kind.file).map } }, transparent: true, depthWrite: false, side: T.DoubleSide,
       vertexShader: 'varying vec2 vUv;varying vec3 vWorld;varying float vNear;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;vec4 p=viewMatrix*w;vNear=-p.z;gl_Position=projectionMatrix*p;}',
-      fragmentShader: `uniform sampler2D uMap;varying vec2 vUv;varying vec3 vWorld;varying float vNear;${PAINT}
-      void main(){vec4 c=texture2D(uMap,vUv);float a=c.a*smoothstep(3.,9.,vNear);if(a<.01)discard;float d=distance(vWorld.xz,uPlayer.xz);vec3 col=pale(c.rgb,(1.-uColour)*.85);
+      fragmentShader: `uniform sampler2D uMap;uniform float uHere;varying vec2 vUv;varying vec3 vWorld;varying float vNear;${PAINT}
+      void main(){vec4 c=texture2D(uMap,vUv);float a=c.a*uHere*smoothstep(3.,9.,vNear);if(a<.01)discard;float d=distance(vWorld.xz,uPlayer.xz);vec3 col=pale(c.rgb,(1.-uColour)*.85);
        col=mix(col,uFog,smoothstep(50.,190.,d)*.92);gl_FragColor=vec4(col,a*(1.-smoothstep(170.,200.,d)));${OUT}}`,
     });
   }

@@ -36,13 +36,13 @@ export class View {
   gather() { for (const { id } of TRAVELERS) figure(id).catch(() => {}); }
   /** Prepare a course. Resolves when its painting is on the easel. */
   async load(course, { seed = 1, traveler = 'aerin', cloak = 0 } = {}) {
-    const dressed = this.setTraveler(traveler, cloak); this.course = course; this.world = course.world; const first = this.worldAt(0); this.world = first; this.route = new Route(seed, WORLDS[first].bend); this.ground.reset(course, this.route); this.wind.reset(); this.trail.reset(); this.things.reset(); this.s = 0; this.camX = this.camY = this.high = 0; this.colour = 0; this.progress = 0; this.seed.first = true; this.seed.fly = []; this.fx.list = []; for (const r of this.fx.ribbons) r.p = []; this.paintWorld(first); await Promise.all([dressed, this.sky.show(first), this.things.ready, this.whale.ready]);
+    const dressed = this.setTraveler(traveler, cloak); this.course = course; this.world = course.world; const first = this.worldAt(0); this.world = first; this.route = new Route(seed, WORLDS[first].bend); this.ground.reset(course, this.route); this.wind.reset(); this.trail.reset(); this.things.reset(); this.s = 0; this.camX = this.camY = this.high = 0; this.colour = 0; this.progress = 0; this.seed.first = true; this.seed.fly = []; this.fx.list = []; for (const r of this.fx.ribbons) r.p = []; this.paintWorld(first); await Promise.all([dressed, this.sky.show(first), this.things.ready]);
   }
   /** What you will meet gets ready while you read the title, a little at a time: shaders compile beside the game, pictures go to the graphics card. None of it is shown. more: whether there is time for it; a ride that has begun comes first. */
   async prepare(run, more) {
     const r = this.renderer, c = run.course, end = Math.min(c.length, 700), stage = new T.Scene(), there = Object.create(this), makers = [new Wind(stage), new Things(stage, this.things.low)], sent = new Set(), rest = () => new Promise((done) => (window.requestIdleCallback ? requestIdleCallback(done, { timeout: 250 }) : setTimeout(done, 60)));
     const ready = async (root) => { r.setRenderTarget(this.finish.targets.scene); r.compile(root, this.camera, this.scene); r.setRenderTarget(null); const maps = []; root.traverse(({ material: m }) => { const map = m?.uniforms?.uMap?.value || m?.map; if (map?.image && !sent.has(map)) { sent.add(map); maps.push(map); } }); for (const map of maps) { await rest(); if (!more()) return; r.initTexture(map); } };
-    await rest(); await ready(this.whale.root); await ready(this.scene); this.route.ensure(Math.ceil(end) + 180);
+    await this.whale.ready; await rest(); await ready(this.whale.root); await ready(this.scene); this.route.ensure(Math.ceil(end) + 180);
     for (let s = 0; s < end; s += 100) { await rest(); if (!more() || this.course !== c) break; there.s = s; for (const m of makers) m.update(there, run, WORLDS[this.world].wind); await ready(stage); }
     for (const m of makers) m.reset();
   }
@@ -121,6 +121,7 @@ export class View {
       case 'caught': fx.ring(feet, 0xd9f6ff, 3.5); break;
       case 'mult': fx.ring(this.w.copy(p).setY(p.y + 1), a, 2.6, { flat: false, camera: this.camera }); break;
       case 'petal': fx.spark(this.w.copy(p).setY(p.y + 1.2), { n: 16, speed: 2.6, up: 1.6, size: .30, life: 1.2, tone: 0xffb8cc, bright: 1.1, kind: 1, along }); break;
+      case 'mark': if (e.id === 'whale') this.whale.show(this, run); break;
       case 'finish': this.sky.uniforms.uFlash.value = 1.2; this.kick = .6; break;
     }
   }

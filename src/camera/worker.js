@@ -20,8 +20,10 @@ async function load({ base, want, delegate = 'CPU' }) {      // the graphics chi
   vision ||= await import(base + 'vision_bundle.mjs'); runtime ||= URL.createObjectURL(kept.get(RUNTIME + '.wasm'));
   // The loader leaves its factory behind only the first time it is imported, so every start asks for it under a new name.
   const files = { wasmLoaderPath: `${base}${RUNTIME}.js?${++tries}`, wasmBinaryPath: runtime }, baseOptions = { modelAssetBuffer: new Uint8Array(await kept.get(MODELS[want]).arrayBuffer()), delegate };
-  finder = want === 'body' ? await vision.PoseLandmarker.createFromOptions(files, { baseOptions, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5 })
-    : await vision.HandLandmarker.createFromOptions(files, { baseOptions, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
+  // Left alone, the recogniser reads the browser's name to find out what it can do. It does not know Chrome and Firefox on an iPhone, looks for a page to put its canvas on, and a worker has none.
+  const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1) : undefined;
+  finder = want === 'body' ? await vision.PoseLandmarker.createFromOptions(files, { baseOptions, canvas, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5 })
+    : await vision.HandLandmarker.createFromOptions(files, { baseOptions, canvas, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
   kind = want; tell({ type: 'ready' });
 }
 /** The same picture with only one part left, or with nothing in it. */

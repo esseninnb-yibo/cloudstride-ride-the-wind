@@ -22,7 +22,7 @@ const SKYWAYS = [
     .weave(20, 1.2, .5).gap(4.4, { dx: -.8, feather: 0 })
     .prompt('wind2').wind(32, -1, 4.7)
     .slalom(3, 14, 1).rest(3).glide(8.2, { dx: .6 })
-    .feather(9, -1.55).weave(24, 1.2, 1)
+    .mark('whale', -12).feather(9, -1.55).weave(24, 1.2, 1)
     .gale(26, 1, 4.2).run(9).glide(8.2, { feather: -.9, land: 14 })
     .mark('home').prompt('sail', 3).line(6).sky().thermal({ top: 9 }).soar(48, { sway: 1.6, rings: [.55] })
     .thermal({ top: 9 }).soar(70, { to: 0, sway: 1.2, until: .85, rings: [.42] }).shore(20).end(),
@@ -36,7 +36,7 @@ const SKYWAYS = [
     .glide(8.8, { dx: -.9 }).slalom(3, 13, -1)
     .gale(30, -1, 5).line(9).gap(4.6).line(9)
     .weave(16, 1.1, .5).updraft({ top: 5.6, sway: 1.5, waves: 1.5, feather: 0 })
-    .wind(48, 1, 7.2).feather(3, -1.45).gap(4.6).mark('home').weave(24, 1.2, 1).end(),
+    .mark('whale').wind(48, 1, 7.2).feather(3, -1.45).gap(4.6).mark('home').weave(24, 1.2, 1).end(),
 
   // 3. Thread the arches, choose a lane, dodge the old columns.
   () => new Course({ seed: 37, speed: 9.7, width: 3.5, world: 2 })
@@ -46,7 +46,7 @@ const SKYWAYS = [
     .wind(34, -1, 6.8).gap(4.8, { dx: 1, feather: 0 }).slalom(4, 12.5, -1)
     .rest(5).split(38, -1, { feather: true }).gate(0, 11)
     .gale(34, 1, 6.2).gate(-.6, 14).gate(.5, 14).run(8)
-    .glide(9, { dx: 1 }).gap(4.6, { dx: -1 }).slalom(3, 12, 1)
+    .glide(9, { dx: 1 }).gap(4.6, { dx: -1 }).mark('whale').slalom(3, 12, 1)
     .beam(22, 1.35).wind(32, -1, 7.4).feather(5, 1.4).gate(.9).gate(-.9)
     .mark('home').gate(0).end(),
 
@@ -59,7 +59,7 @@ const SKYWAYS = [
     .branches(4, 14, -1).updraft({ top: 5.2, sway: 1.4, waves: 1, feather: .9 })
     .sway(.95, 1.25, 1).run(4).gap(4.6).weave(26, .6, 1).sway()
     .birds(4, 13.5, -1).glide(9, { dx: 1 })
-    .gale(32, -1, 5.8).branches(2, 16, -1).run(6)
+    .mark('whale').gale(32, -1, 5.8).branches(2, 16, -1).run(6)
     .beam(20, 1.2).feather(4, -1.35).weave(20, 1.1, 1).gap(4.8, { dx: -1 })
     .mark('home').birds(2, 13, 1).end(),
 
@@ -73,7 +73,7 @@ const SKYWAYS = [
     .slalom(4, 12.5, 1).wind(26, -1, 7.4, { settle: 0 }).wind(26, 1, 7.4)
     .rest(3).stones(4, { stone: 9, gap: 4.6, zig: 1 }).feather(2, 1.35)
     .birds(3, 13.5, 1).tilt(.24, 1.1, 1).branches(3, 15, -1).tilt().run(4)
-    .gale(28, -1, 7).run(7).glide(9.4, { feather: .8, land: 14 })
+    .mark('whale').gale(28, -1, 7).run(7).glide(9.4, { feather: .8, land: 14 })
     .split(30, 1).wind(44, 1, 8.4).gap(4.8, { dx: -1 })
     .mark('home').weave(22, 1.1, 1).end(),
 
@@ -88,7 +88,7 @@ const SKYWAYS = [
     .birds(3, 14, 1).tilt(.26, 1.1).weave(30, .9, 1).tilt().run(3)
     .wind(30, 1, 8, { settle: 0 }).wind(30, -1, 8)
     .beam(22, 1.35).stones(3, { stone: 9.5, gap: 7.4 }).feather(3, -1.25)
-    .branches(3, 15, 1).wind(46, -1, 8.2).run(4)
+    .branches(3, 15, 1).mark('whale').wind(46, -1, 8.2).run(4)
     .mark('home').updraft({ top: 6.8, sway: 1.9, waves: 2, landing: 18 })
     .line(14).end(),
 ];

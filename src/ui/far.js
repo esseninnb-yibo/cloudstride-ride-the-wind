@@ -17,8 +17,8 @@ const small = (S, ic, label, go) => h('button.round', { title: label, 'aria-labe
 export const word = (S, label, go, ic = null) => h('button.quiet', { onclick: () => { S.game.audio.ui('tap'); go(); } }, ic && icon(ic), label);
 /** The whole screen, for people who are far away from it. */
 export const whole = (S, said) => { if (!document.fullscreenEnabled) return null; const b = small(S, 'full', t('far.whole'), () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.catch?.(() => {})); if (said) { b.className = 'quiet'; b.append(h('span.wordy', {}, t('far.whole'))); } return b; };
-/** How this player presses a button: with the body, a hand, a finger or the keys. */
-export const wayOf = (S) => (S.game.camera.on ? S.game.camera.kind : S.game.input.home === 'touch' ? 'touch' : 'keys');
+/** How this player presses a button: with the body, a hand, a finger or the keys. The practice page opens while the recogniser is still on its way. */
+export const wayOf = (S) => (S.game.camera.seeing ? S.game.camera.kind : S.game.input.home === 'touch' ? 'touch' : 'keys');
 export const lead = (S, items, at, turned = null) => new Row(wayOf(S), items, { at, onTurn: (i) => { S.primary = S.row.main; S.game.audio.ui('tap'); turned?.(i); } });
 
 const MOVES = { body: ['place', 'still', 'left', 'right', 'open'], hand: ['still', 'left', 'right', 'open'] }, HOLD = { place: .5, still: 0, left: .12, right: .12, open: .3 }, PATIENT = 8;
@@ -38,7 +38,8 @@ export function practise(S, p, time, dt) {
     p.stay += dt; const now = { place: !p.want || p.stay > PATIENT, still: r.settled, left: r.settled && r.lean < -.6, right: r.settled && r.lean > .6, open: r.settled && r.wide }, moved = p.steps.some((s) => s.got && !['place', 'still'].includes(s.move));
     p.steps.forEach((s, i) => { if (s.got) return; s.held = now[s.move] ? s.held + dt : 0; if (s.held > HOLD[s.move] || (s.move === 'place' && moved)) { s.got = true; s.el.classList.add('done'); g.audio.chime(i); } }); if (p.steps.every((s) => s.got)) { p.done = true; g.learned(k); }
   }
-  const at = p.steps.find((s) => !s.got), say = (key) => t(`far.${key}.${k}`), [label, note, move] = !live ? [c.status === 'loading' ? t('camera.loading', { n: Math.round(c.progress * 100) }) : t('camera.asking'), t('far.meanwhile'), 'still'] : !seen ? [say('come'), p.from === 'pause' ? say('lost') : '', 'still'] : at?.move === 'place' ? [t(`far.fit.${p.want || 'good'}`), p.want ? t(`far.fit.${p.want}Note`) : '', 'still'] : at ? [say(`do.${at.move}`), at.move === 'still' || at.move === 'open' ? say(`do.${at.move}Note`) : c.rate < 20 ? t('camera.dim') : '', at.move] : [t({ pause: 'resume', title: 'start' }[p.from] || 'onward'), r.wide && !S.game.wave.ready ? say('first') : p.want ? t(`far.fit.${p.want}`) : '', 'open'];
+  const at = p.steps.find((s) => !s.got), say = (key) => t(`far.${key}.${k}`), [label, note, move] = !live ? [c.status === 'loading' ? t('camera.loading', { n: Math.round(c.progress * 100) }) : t('camera.asking'), t('far.meanwhile'), 'still'] : !seen ? [say('come'), p.from === 'pause' ? say('lost') : '', 'still'] : at?.move === 'place' ? [t(`far.fit.${p.want || 'good'}`), p.want ? t(`far.fit.${p.want}Note`) : '', 'still'] : at ? [say(`do.${at.move}`), at.move === 'still' || at.move === 'open' ? say(`do.${at.move}Note`) : c.rate < 20 ? t('camera.dim') : '', at.move] : [t({ pause: 'resume', title: 'start' }[p.from] || 'onward'), r.wide && !S.game.wave.ready ? say('first') : p.want ? t(`far.fitFirst.${p.want}`) : say('go'), 'open'];
+  const near = p.want === 'near' ? 'near' : ''; g.talk.guide(!live ? '' : !seen ? (p.from === 'pause' ? 'lost' : 'come') : at?.move === 'place' ? near : at ? at.move : near || (p.from === 'pause' ? 'onward' : 'begin'), k);       // the same in the narrator's voice: from two metres away listening is easier than reading
   p.row.tell(label, note, { off: !(seen && p.done), move }); p.steps.forEach((s) => { s.el.classList.toggle('now', s === at && seen); s.sign?.update(0, true); }); return live ? r : null;
 }
 /** The end of a ride: stars and score from afar, and the way on in the middle of the row. */

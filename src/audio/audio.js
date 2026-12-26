@@ -1,13 +1,15 @@
 import { clamp, rng } from '../core/math.js';
 import { Bank } from './bank.js';
 import { Music, NEEDS } from './music.js';
+import { Voice } from './voice.js';
+import { WhaleVoice } from './whale.js';
 const GROUND = ['stone', 'wood', 'stone', 'wood', 'stone', 'glass'], FALLS = [1, .2, .7, 1, .4, 0], CHOICES = { tap: [0, 1], open: [0, 2, 3], back: [2, 0] };
 
 /** Everything you hear. Silent until the first tap, still while paused, gentle with mistakes. */
 export class Audio {
   constructor(settings = {}) {
     this.level = { music: settings.music ?? .75, sound: settings.sound ?? .85 }; this.muted = false; this.held = false; this.mode = 'title'; this.world = 0; this.run = null; this.rand = rng(23); this.foot = 0; this.nextSmall = 0; this.warned = new Set();
-    this.bank = new Bank(); this.bank.need('harp', 'air');
+    this.voice = new Voice(this); this.voice.level = settings.voice ?? .9; this.big = new WhaleVoice(this); this.bank = new Bank(); this.bank.need('harp', 'air');
   }
   /** Browsers allow sound only after a gesture. */
   unlock() {
@@ -17,9 +19,9 @@ export class Audio {
   open(ctx) {
     this.ctx = ctx; const gain = (v, ...to) => { const g = ctx.createGain(); g.gain.value = v; for (const t of to) g.connect(t); return g; };
     this.limit = ctx.createDynamicsCompressor(); for (const [k, v] of Object.entries({ threshold: -9, knee: 7, ratio: 14, attack: .003, release: .17 })) this.limit[k].value = v; this.trim = gain(.78, ctx.destination); this.shine = ctx.createBiquadFilter(); this.shine.type = 'highshelf'; this.shine.frequency.value = 3600; this.shine.gain.value = 4.5; this.limit.connect(this.shine).connect(this.trim);
-    this.master = gain(this.muted ? 0 : 1, this.limit); this.echo = ctx.createConvolver(); this.echoOut = gain(.95, this.master); this.echo.connect(this.echoOut);
-    this.musicBus = gain(0, this.master); this.musicEcho = gain(0, this.echo); this.soundBus = gain(0, this.master); this.soundEcho = gain(0, this.echo); this.near = gain(1, this.soundBus); this.near.connect(gain(.10, this.soundEcho)); this.far = gain(1, this.soundBus); this.far.connect(gain(.55, this.soundEcho)); this.distant = gain(.35, this.soundBus); this.distant.connect(gain(.9, this.soundEcho)); this.volume(this.level.music, this.level.sound, true);
-    this.music = new Music(ctx, this.bank, this.musicBus, this.musicEcho); const hall = 'space@' + ctx.sampleRate; this.bank.need(hall).then(() => { this.echo.buffer = this.bank.hit(ctx, 'space', hall); }); this.bank.need('air').then(() => { this.beds(); this.music.player(); }); this.scene(this.mode, this.world, true);
+    this.master = gain(this.muted ? 0 : 1, this.limit); this.gate = gain(1, this.master); this.backMusic = gain(1, this.gate); this.backSound = gain(1, this.gate); this.echo = ctx.createConvolver(); this.echoOut = gain(.95, this.gate); this.echo.connect(this.echoOut);
+    this.musicBus = gain(0, this.backMusic); this.musicEcho = gain(0, this.echo); this.soundBus = gain(0, this.backSound); this.soundEcho = gain(0, this.echo); this.near = gain(1, this.soundBus); this.near.connect(gain(.10, this.soundEcho)); this.far = gain(1, this.soundBus); this.far.connect(gain(.55, this.soundEcho)); this.distant = gain(.35, this.soundBus); this.distant.connect(gain(.9, this.soundEcho)); this.volume(this.level.music, this.level.sound, true);
+    this.music = new Music(ctx, this.bank, this.musicBus, this.musicEcho); const hall = 'space@' + ctx.sampleRate; this.bank.need(hall).then(() => { this.echo.buffer = this.bank.hit(ctx, 'space', hall); }); this.bank.need('air').then(() => { this.beds(); this.music.player(); }); this.scene(this.mode, this.world, true); this.voice.open(ctx, this.master, this.echo); this.big.shelf.open(ctx);
   }
   beds() {
     const c = this.ctx, b = this.bank.hit(c, 'air', 'air'), make = (type, f, q, rate) => { const s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.loop = true; s.playbackRate.value = rate; k.type = type; k.frequency.value = f; k.Q.value = q; g.gain.value = 0; s.connect(k).connect(g).connect(p).connect(this.near); s.start(0, this.rand() * 4); return { f: k.frequency, g: g.gain, p: p.pan, last: {} }; };
@@ -34,12 +36,18 @@ export class Audio {
     this.world = world; if (mode !== 'run' || !this.ctx) this.mode = mode; this.waiting = mode === 'run'; this.bank.need(...NEEDS[world], 'harp', 'glass', 'bell'); if (!this.ctx) return;
     this.music.play(world); this.music.player(); this.music.setMode(this.mode === 'run' ? 'title' : this.mode); void force;
   }
-  begin(run) { this.run = run; this.mode = 'run'; this.waiting = false; this.warned.clear(); this.foot = 0; if (!this.ctx) return; this.music.setMode('run'); this.music.energy = 0; }
+  begin(run) { this.run = run; this.mode = 'run'; this.waiting = false; this.warned.clear(); this.foot = 0; this.big.need('catch', 'spout', 'moan', 'glow', 'ask', 'mid', 'low', 'high'); if (!this.ctx) return; this.music.setMode('run'); this.music.energy = 0; }
   volume(music, sound, now = false) { this.level = { music, sound }; if (!this.ctx) return; const m = music ** 1.7 * 1.25, s = sound ** 1.7 * 1.2; for (const [g, v] of [[this.musicBus, m], [this.musicEcho, m], [this.soundBus, s], [this.soundEcho, s]]) if (now) g.gain.value = v; else g.gain.setTargetAtTime(v, this.now, .03); }
+  /** Somebody speaks for so many seconds: the music goes down by six decibels, the sounds by four, the hall in between. 0: they have been interrupted. */
+  yield(sec) {
+    const t = this.now; if (this.held && sec) this.whisper(sec); for (const [g, low, full] of [[this.backMusic.gain, .5, 1], [this.backSound.gain, .6, 1], [this.echoOut.gain, .55, .95]]) { g.cancelScheduledValues(t); if (sec) { g.setTargetAtTime(low, t, .07); g.setTargetAtTime(full, t + sec, .3); } else g.setTargetAtTime(full, t, .3); }
+  }
+  /** Everything rests, but somebody has something to say: only the voice wakes up. */
+  whisper(sec) { const c = this.ctx; clearTimeout(this.sleep); this.gate.gain.cancelScheduledValues(this.now); this.gate.gain.value = 0; this.master.gain.cancelScheduledValues(this.now); this.master.gain.value = this.muted ? 0 : 1; c.resume?.(); const rest = () => { if (!this.held) return; if (this.voice.speaking) this.sleep = setTimeout(rest, 250); else if (c.state === 'running') c.suspend(); }; this.sleep = setTimeout(rest, sec * 1000 + 250); }       // a busy device may wake up late: nobody is cut off
   mute(on) { this.muted = on; if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : 1, this.now, .03); }
   hold(on) {
     if (on === this.held) return; this.held = on; const c = this.ctx; if (!c || !c.suspend) return; clearTimeout(this.sleep);
-    if (on) { this.master.gain.setTargetAtTime(0, c.currentTime, .035); this.sleep = setTimeout(() => { if (this.held) c.suspend(); }, 190); } else { c.resume(); this.master.gain.cancelScheduledValues(c.currentTime); this.master.gain.setTargetAtTime(this.muted ? 0 : 1, c.currentTime, .06); }
+    if (on) { this.master.gain.setTargetAtTime(0, c.currentTime, .035); this.sleep = setTimeout(() => { if (this.held) c.suspend(); }, 190); } else { c.resume(); this.gate.gain.cancelScheduledValues(c.currentTime); this.gate.gain.setTargetAtTime(1, c.currentTime, .06); this.master.gain.cancelScheduledValues(c.currentTime); this.master.gain.setTargetAtTime(this.muted ? 0 : 1, c.currentTime, .06); }
   }
 
   // --- small instruments ---------------------------------------------------------------
@@ -83,8 +91,8 @@ export class Audio {
       case 'teeter': this.whoosh({ dur: .5, from: 1500, to: 420, v: .16, pan: e.side * .6 }); this.beatAt = t; break;
       case 'bump': this.drum('taiko', .50, { rate: e.what === 'bird' ? 1.7 : 1.15 }); if (e.what === 'pillar' || e.what === 'gate' || e.what === 'rock') { this.drum('frame', .40, { rate: .72, pan: -e.side * .4 }); this.drum('clap', .20, { rate: .8 }); } else if (e.what === 'bird') for (let i = 0; i < 4; i++) this.blip(2600 + i * 200, 1700, .07, .10, { t: t + i * .06, out: this.near }); else { this.drum('wood', .40, { rate: .55, pan: -e.side * .4 }); this.whoosh({ dur: .5, from: 3200, to: 1800, v: .16, pan: -e.side * .4 }); } m.dip(t, .40, .32); break;
       case 'petal': for (let i = 0; i < 4; i++) this.tone('kalimba', this.rung([0, 2, 3, 5][i], 67), { t: t + i * .11, v: .24 }); break;
-      case 'fall': this.gliss({ n: 11, gap: .06, from: 55, down: true, v: .20 }); this.whoosh({ dur: 1.4, from: 1400, to: 220, v: .34, peak: .2, out: this.far }); this.call({ t: t + .42, dur: 1.5, path: [52, 84, 58], v: .26 }); this.drum('boom', .5, { t: t + 1.18 }); this.drum('taiko', .4, { t: t + 1.18, rate: .8 }); break;
-      case 'spout': this.whoosh({ dur: 1.0, from: 260, to: 2600, v: .36, peak: .45, q: .7, out: this.far }); this.gliss({ n: 12, gap: .055, from: 57, v: .20 }); this.call({ dur: .9, path: [70, 128], v: .16, bright: 900 }); break;
+      case 'fall': this.gliss({ n: 11, gap: .06, from: 55, down: true, v: .20 }); this.whoosh({ dur: 1.4, from: 1400, to: 220, v: .34, peak: .2, out: this.far }); if (!this.big.play('catch', { t: t + .3, v: .95, rate: .9 + this.rand() * .2 })) this.call({ t: t + .42, dur: 1.5, path: [52, 84, 58], v: .26 }); this.drum('boom', .5, { t: t + 1.18 }); this.drum('taiko', .4, { t: t + 1.18, rate: .8 }); break;
+      case 'spout': this.whoosh({ dur: 1.0, from: 260, to: 2600, v: .36, peak: .45, q: .7, out: this.far }); this.gliss({ n: 12, gap: .055, from: 57, v: .20 }); if (!this.big.play('spout', { v: .8, rate: .95 + this.rand() * .15 })) this.call({ dur: .9, path: [70, 128], v: .16, bright: 900 }); break;
       case 'caught': this.drum('taiko', .22, { rate: 1.4 }); this.tone('harp', this.rung(0, 60), { v: .2 }); this.tone('harp', this.rung(2, 60), { t: t + .05, v: .2 }); this.tone('harp', this.rung(3, 60), { t: t + .10, v: .2 }); break;
       case 'finish': { this.drum('crash', .30, { to: this.far }); this.drum('boom', .60); this.gliss({ n: 20, gap: .034, from: 55, v: .26 }); const c = m.chordAt(t); c.pad.forEach((n, i) => { this.tone('choir', n + 12, { v: .10, len: 2.6, a: .25, r: 1.6, pan: (i - 1.5) * .3 }); }); this.tone('bell', this.rung(0, 72), { v: .30, t: t + .10 }); this.tone('bell', this.rung(3, 72), { v: .20, t: t + .42 }); break; }
       case 'prompt': this.tone('glass', this.rung(1, 74), { v: .10 }); this.tone('glass', this.rung(3, 74), { t: t + .10, v: .10 }); break;
@@ -93,11 +101,19 @@ export class Audio {
   }
   ui(kind = 'tap') { if (!this.ready) return; const t = this.now; this.drum('wood', .10, { rate: 1.6 }); (CHOICES[kind] || CHOICES.tap).forEach((k, i) => this.tone('kalimba', this.rung(k, 74), { t: t + .012 + i * .055, v: .15 })); }
   chime(i) { if (!this.ready) return; const t = this.now, n = this.rung([1, 3, 5, 6, 7, 8][i % 6], 72); this.tone('bell', n, { v: .24 }); this.tone('glass', n + 12 > 100 ? n : n + 12, { t: t + .03, v: .16 }); this.whoosh({ dur: .5, from: 2600, to: 5200, v: .05, out: this.far }); if (i === 2) this.drum('crash', .07, { to: this.far }); }
-  whale(kind) {
-    if (!this.ready) return; const t = this.now, m = this.music;
-    if (kind === 'rise') { m.setMode(this.mode = 'story'); this.call({ t: t + .05, dur: 2.2, path: [46, 74, 98, 62], v: .36 }); this.call({ t: t + 1.15, dur: 1.2, path: [92, 138, 104], v: .10, bright: 900 }); this.whoosh({ dur: 2.9, from: 150, to: 900, v: .34, peak: .72, q: .6, out: this.far }); this.drum('swell', .30, { t: t + .55, to: this.far }); }
-    else if (kind === 'gulp') { this.drum('boom', .85); this.drum('taiko', .6, { rate: .72 }); this.blip(210, 58, .34, .30, { out: this.near }); this.blip(330, 120, .16, .14, { t: t + .12, out: this.near }); this.whoosh({ dur: .5, from: 1800, to: 160, v: .40, peak: .1 }); m.dip(t, .12, .9); this.call({ t: t + .55, dur: 1.9, path: [84, 60, 48], v: .18 }); }
-    else { this.call({ dur: 2.6, path: [60, 96, 146, 110], v: .30, bright: 900 }); this.whoosh({ dur: 1.8, from: 300, to: 3200, v: .34, peak: .5, q: .6, out: this.far }); this.gliss({ n: 20, gap: .06, from: 55, v: .22, t: t + .4 }); }
+  /** The scenes of the whale. Where a recording is not there yet, the old voice made of tones steps in. 'soon' only fetches what the opening needs, while the title is being read. */
+  whale(kind, side = 0) {
+    const b = this.big; if (kind === 'soon') return b.need('catch', 'inhale', 'gulp', 'moan'); if (kind === 'farewell') b.need('catch', 'exhale', 'low', 'mid', 'glow', 'far', 'high'); if (!this.ready) return; const t = this.now, m = this.music;
+    switch (kind) {
+      case 'rise': m.setMode(this.mode = 'story'); if (!b.play('catch', { t: t + .1, v: 1.1, rate: .8 })) this.call({ t: t + .05, dur: 2.2, path: [46, 74, 98, 62], v: .36 }); b.play('inhale', { t: t + .55, v: 1.25, swell: .16, long: 1.78 }); this.whoosh({ dur: 2.9, from: 150, to: 900, v: .30, peak: .72, q: .6, out: this.far }); this.drum('swell', .30, { t: t + .55, to: this.far }); break;
+      case 'gulp': b.play('gulp', { v: 1 }); this.drum('boom', .85); this.drum('taiko', .6, { rate: .72 }); this.blip(210, 58, .34, .30, { out: this.near }); this.blip(330, 120, .16, .14, { t: t + .12, out: this.near }); this.whoosh({ dur: .5, from: 1800, to: 160, v: .40, peak: .1 }); m.dip(t, .12, .9); if (!b.play('moan', { t: t + .75, v: .8, pan: .4, slide: 3 })) this.call({ t: t + .55, dur: 1.9, path: [84, 60, 48], v: .18 }); break;
+      case 'sing': b.sing(side); break;
+      // The end, in the order in which it happens (main.js): it breathes out, sings, far away somebody answers, and then both sing.
+      case 'farewell': m.setMode(this.mode = 'finale'); this.whoosh({ dur: 2.2, from: 150, to: 700, v: .22, peak: .6, q: .6, out: this.far }); b.play('catch', { t: t + .35, v: 1, rate: .8 }); break;
+      case 'release': b.play('exhale', { v: 1.3 }) || this.call({ dur: 2.6, path: [60, 96, 146, 110], v: .30, bright: 900 }); this.whoosh({ dur: 1.8, from: 300, to: 3200, v: .34, peak: .5, q: .6, out: this.far }); this.gliss({ n: 20, gap: .06, from: 55, v: .22, t: t + .4 }); break;
+      case 'song': m.dip(t, .5, 4.6); b.play('low', { v: 1.15, slide: 3, pan: .3 }); break; case 'song2': b.play('mid', { v: 1, slide: 2, pan: .3 }); break;
+      case 'answer': m.dip(t, .45, 4); b.play('far', { v: 1.7, far: true, slide: 2, pan: -.6 }); break; case 'both': b.play('glow', { v: 1, slide: 2, pan: .4 }); break; case 'both2': b.play('high', { v: 1.1, far: true, slide: 3, pan: -.6 }); break;
+    }
   }
   result(r, best) {
     this.mode = 'rest'; if (!this.ready) return; const m = this.music, t = m.grid(this.now + .04, m.score?.beat || 4); m.setMode('rest'); const c = m.score?.rest[0].chords[0]; if (!c) return; const at = (k) => m.rung(c, 62, k), st = m.score.stepTime * 2;
