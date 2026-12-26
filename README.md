@@ -22,7 +22,8 @@ Choose **Play with your body** on the title page and stand in front of a camera.
 |---|---|---|
 | Camera, whole body | lean your body | open your arms, keep them open to glide |
 | Camera, one hand | tilt your hand | open your hand, keep it open to glide |
-| Touch | drag a thumb left or right | tap or flick up, keep holding to glide |
+| Touch | drag a thumb left or right | on the path: tap or flick up to leap, hold in the air to glide. In the open sky: hold to fly, let go or pull down to dive |
+| Touch, tilting | tilt your phone (choose it on the title page) | tap to leap, hold to glide |
 | Keyboard | `A` `D` or `←` `→` | `Space`, `W` or `↑`, hold to glide |
 | Mouse | move left or right | press, hold to glide |
 | Gamepad | left stick | `A` or right trigger, hold to glide |
@@ -64,4 +65,4 @@ Any static web server will do. For example, run `python -m http.server 8000` in 
 
 迎着风倾斜，风就会带着你走；跟着光，把六个褪色的世界重新染上颜色。一共六条云路、六场没有路的滑翔，还有每天一条的无尽风路。点“一起玩”，2 到 4 个人可以轮流飞同一段天空，先飞的人会变成星星陪你飞。
 
-不用摄像头也能玩。手机上单指左右拖是倾斜，点一下或上滑是跳，不松手就滑翔；电脑上用 A、D 和空格。
+不用摄像头也能玩。手机上单指左右拖是转弯，点一下或上滑是跳，跳起来后按住屏幕就滑翔；到了没有路的天空里，按住就飞，松手就俯冲。也可以在首页选“倾斜手机”来转弯。电脑上用 A、D 和空格。
