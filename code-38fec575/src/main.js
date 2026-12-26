@@ -10,6 +10,7 @@ import { browserStorage, Save } from './game/save.js';
 import { challengeLink, Ghost, readChallenge, Recorder } from './game/ghost.js';
 import { Party } from './game/party.js';
 import { Input } from './game/input.js';
+import { Awake } from './game/awake.js';
 import { Camera } from './camera/camera.js';
 import { Audio } from './audio/audio.js';
 import { Hud } from './ui/hud.js';
@@ -24,17 +25,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 class Game {
   constructor() {
     this.canvas = document.getElementById('stage'); this.ui = document.getElementById('ui'); this.save = new Save(browserStorage()); const s = this.save.data.settings; this.camera = new Camera(); this.camera.kind = s.eyes; this.camera.device = s.lens || null; this.practised = { body: this.save.data.seen.body, hand: this.save.data.seen.hand }; this.missing = 0; this.wave = { on: null, held: 0, ready: false }; setLanguage(s.lang || (/^zh/i.test(navigator.language) ? 'zh' : 'en')); this.day = dayKey(); this.state = 'boot'; this.muted = false; this.paused = false; this.hitch = 0; this.token = 0; this.last = performance.now();
-    this.audio = new Audio(s); this.input = new Input(this.canvas); this.hud = new Hud(this.ui, { onPause: () => this.pauseScreen() }); this.screens = new Screens(this.ui, this); this.mirror = new Mirror(this.ui, () => this.cameraPage()); this.still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    this.audio = new Audio(s); this.input = new Input(this.canvas); this.awake = new Awake(); this.hud = new Hud(this.ui, { onPause: () => this.pauseScreen() }); this.screens = new Screens(this.ui, this); this.mirror = new Mirror(this.ui, () => this.cameraPage()); this.still = matchMedia('(prefers-reduced-motion:reduce)').matches;
     this.party = null; this.crew = 2; this.posing = this.pose = null; this.camera.onFound = () => { if (this.state === 'title' && this.screens.name === 'title') this.screens.title({ challenge: this.challenge }); };
     this.input.onScheme = () => { document.body.dataset.scheme = this.input.scheme; if (this.prompted) this.prompt(this.prompted, this.promptValues); }; document.body.dataset.scheme = this.input.scheme; this.input.onAction = (code, e) => this.key(code, e);
-    this.camera.onChange = () => { this.ui.classList.toggle('far', this.camera.on && this.camera.kind === 'body'); this.input.watch(this.camera.on ? this.camera : null); this.view?.share(this.camera.on); if (!this.camera.on && this.state === 'run' && !this.paused && this.camera.problem) this.pauseScreen(this.screens.trouble()); };
-    for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, () => { this.audio.unlock(); try { window.focus(); } catch { /* embedded */ } }, { passive: true }); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'run' && !this.paused && this.run.phase !== 'over') this.pauseScreen(); this.audio.hold(true); } else this.audio.hold(this.paused); });
+    this.camera.onChange = () => { this.ui.classList.toggle('far', this.camera.on && this.camera.kind === 'body'); this.input.watch(this.camera.on ? this.camera : null); this.view?.share(this.camera.on); if (!this.camera.on && this.camera.problem && this.state === 'run' && (!this.paused || this.screens.name === 'pause')) this.pauseScreen(this.screens.trouble()); };
+    for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, () => { this.audio.unlock(); try { window.focus(); } catch { /* embedded */ } }, { passive: true }); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'run' && !this.paused && this.run.phase !== 'over') this.pauseScreen(this.dozed && t('dozed')); this.audio.hold(true); } else this.audio.hold(this.paused); });
     this.challenge = readChallenge(location.hash); addEventListener('hashchange', () => { const c = readChallenge(location.hash); if (c) { this.challenge = c; this.title(); } });
   }
   get calm() { const c = this.save.data.settings.calm; return c === null ? this.still : c; }
   async boot() {
     try { this.makeView(); } catch (e) { console.error(e); document.getElementById('boot').textContent = t('noGl'); return; }
-    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostContext = true; if (this.state === 'run' && !this.paused) this.pauseScreen(); }); this.canvas.addEventListener('webglcontextrestored', () => location.reload());
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostContext = true; if (this.state === 'run' && !this.paused) this.pauseScreen(); }); this.canvas.addEventListener('webglcontextrestored', () => { this.lostContext = false; });       // a phone that was locked may have forgotten all pictures; three.js sends them again, and the ride goes on
     requestAnimationFrame((now) => { this.last = this.beat = now; this.frame(now); }); await this.title(true); document.getElementById('boot').classList.add('gone'); setTimeout(() => document.getElementById('boot')?.remove(), 900); await this.rehearse(); this.view.prepare(this.run, () => this.state !== 'run');
   }
   makeView() { const s = this.save.data.settings; this.view = new View(this.canvas, { quality: s.quality, calm: this.calm }); this.view.veil = 1; }
@@ -145,12 +146,14 @@ class Game {
   // --- controls outside the run ------------------------------------------------------
   halt() { this.paused = true; this.input.stop(); this.audio.hold(true); }
   pauseScreen(lost = false) { if (this.state !== 'run' || this.run.phase === 'over') return; this.halt(); this.screens.pause(lost); }
-  /** Arms that are open because they pressed a button are not a leap yet. */
-  steady() { if (this.input.watched && this.camera.reader.held) this.run.leapHeld = true; }
+  /** Has the phone locked itself while somebody played in front of its camera? It does so where the browser may not keep the screen on, and in older iPhones once the game is on the home screen. */
+  get dozed() { return this.input.watched && this.input.home === 'touch' && (!this.awake.kept || !!navigator.standalone); }
+  /** Arms that are open because they pressed a button are not a leap yet, and neither is the button of a gamepad. */
+  steady() { if (this.input.watched ? this.camera.reader.held : this.input.padWas[0]) this.run.leapHeld = true; }
   resume() { if (this.lostContext) return location.reload(); this.paused = false; this.screens.clear(); this.input.start(this.run.gliding && !this.input.watched ? 1 : 0); this.steady(); this.audio.hold(false); this.last = performance.now(); }
   key(code, e) {
     if (code === 'KeyM') return this.mute(!this.muted); const s = this.screens; if (s.any && this.state === 'story') { e?.preventDefault(); return s.any(); } if (this.state === 'run' && !this.paused) { if (code === 'Escape' || code === 'KeyP') this.pauseScreen(); else if (code === 'KeyR' && this.run.phase !== 'over' && this.run.time > .6) this.again(); return; }
-    if (code === 'Escape' && s.back) { s.back(); return; } const way = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[code]; if (way && s.row) { e?.preventDefault(); s.row.turn(way); return; } if (code === 'KeyR' && this.state === 'result' && s.name === 'result') return this.again(); if ((code === 'Enter' || code === 'Space') && s.primary && !(document.activeElement instanceof HTMLButtonElement && s.root.contains(document.activeElement)) && !(document.activeElement instanceof HTMLInputElement)) { e?.preventDefault(); s.primary.click(); }
+    if ((code === 'Escape' || (code === 'KeyP' && s.name === 'pause')) && s.back) { s.back(); return; } const way = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[code]; if (way && s.row) { e?.preventDefault(); s.row.turn(way); return; } if (code === 'KeyR' && this.state === 'result' && s.name === 'result') return this.again(); if ((code === 'Enter' || code === 'Space') && s.primary && !(e && document.activeElement instanceof HTMLButtonElement && s.root.contains(document.activeElement)) && !(document.activeElement instanceof HTMLInputElement)) { e?.preventDefault(); s.primary.click(); }
   }
   /** Far from the keys: lean to move along a row of choices, and open arms press the button that is lit. Close them first, then hold them open. */
   beckon(dt) {
@@ -169,7 +172,7 @@ class Game {
   /** In front of a camera every move takes longer to arrive. The path waits for it, and the wind helps you home, less from stage to stage. Keys, mouse and touch need none of this. */
   help() { const r = this.run, on = this.input.watched; r.patience = on ? clamp(this.camera.delay + .1, .2, .32) : 0; r.grace = on ? helping(r.course, r.falls) : 0; }
   frame(now) {
-    requestAnimationFrame((n) => this.frame(n)); const gap = now - this.beat; this.beat = now; if (!document.hidden && this.view.pace.beat(gap, !this.view.traveler)) return; const from = performance.now(), ms = now - this.last; this.last = now; const dt = clamp(ms / 1000, 0, .05); if (!this.run || !this.view.course || this.lostContext) return; const running = this.state === 'run' && !this.paused; this.camera.heed(running ? 'first' : !this.party ? 'any' : this.paused || this.screens.name === 'turn' ? 'middle' : 'first'); this.camera.tick(); this.beckon(dt); if ((running || this.camera.on) && !this.paused && this.view.watch(ms, this.work, this.camera.on ? this.camera.pace : 0)) this.camera.took = [];
+    requestAnimationFrame((n) => this.frame(n)); const gap = now - this.beat; this.beat = now; if (!document.hidden && this.view.pace.beat(gap, !this.view.traveler)) return; const from = performance.now(), ms = now - this.last; this.last = now; const dt = clamp(ms / 1000, 0, .05); if (!this.run || !this.view.course || this.lostContext) return; const running = this.state === 'run' && !this.paused; this.camera.heed(running ? 'first' : !this.party ? 'any' : this.paused || this.screens.name === 'turn' ? 'middle' : 'first'); this.camera.tick(); this.awake.tick(this.input.busy || (this.camera.on && this.camera.reader.seen)); this.beckon(dt); if (!running) this.input.pad(); if ((running || this.camera.on) && !this.paused && this.view.watch(ms, this.work, this.camera.on ? this.camera.pace : 0)) this.camera.took = [];
     if (running) { const input = this.input.read(dt, this.run); this.help(); this.missing = this.input.watched && !this.camera.reader.seen && this.run.phase !== 'finish' ? this.missing + dt : 0; if (this.missing > 1.3) { this.missing = 0; this.pauseScreen(true); } if (this.hitch > 0) this.hitch -= dt; else { this.run.tick(dt, input); this.recorder.watch(this.run); } for (const e of this.run.drain()) this.event(e); this.coach(); this.race(); this.versus(); }
     else if (this.state === 'result' && this.run.phase === 'over') { /* the beacon keeps shining */ }
     if (this.posing !== null && !this.paused) this.strike(dt);
