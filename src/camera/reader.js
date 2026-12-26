@@ -52,10 +52,12 @@ export class Reader {
   /** Somebody else will stand there: until met() every quiet moment sets the middle again. Once it is found it takes a longer and quieter one, for they may try how leaning feels. */
   meet() { this.meeting = true; this.settled = false; this.recent = []; }
   met() { this.meeting = false; }
+  /** Nobody is there, or no pictures arrive any more. */
+  lose() { this.points = null; this.seen = this.wide = this.held = false; this.lean = 0; this.recent = []; }
   /** points: what the camera found, or null. time in seconds. aspect: picture width / height. */
   read(points, time, aspect = 4 / 3) {
     const dt = clamp(time - this.time, .004, .2), gone = time - this.seenAt; this.time = time;
-    if (!points) { this.points = null; if (gone > FEEL.lost) { this.seen = this.wide = this.held = false; this.lean = 0; this.recent = []; } return this; }
+    if (!points) { this.points = null; if (gone > FEEL.lost) this.lose(); return this; }
     if (gone > 1.2) { this.settled = false; this.recent = []; this.tilts.v = null; this.tilts.d = 0; this.speed = 0; this.open = this.wing = this.turn = this.low = 0; } this.seenAt = time; this.seen = true;
     const p = this.points = points.map(([x, y, v]) => [(1 - x) * aspect, y, v]), now = (this.kind === 'body' ? readBody : readHand)(p); this.now = now; this.left = now.left; this.right = now.right;
     this.open = now.open; this.beat(now, dt);

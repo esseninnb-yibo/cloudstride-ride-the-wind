@@ -9,7 +9,7 @@ export function slant(beta, gamma, angle = 0) { const r = Math.PI / 180, x = Mat
  */
 export class Input {
   constructor(stage) {
-    this.stage = stage; this.scheme = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keys'; this.keys = new Set(); this.live = false; this.lean = 0; this.fingers = new Fingers(); this.mouse = { x: 0, down: false, on: false }; this.tiltOn = false; this.tilt = null; this.coast = 0; this.onScheme = null; this.onAction = null; this.padWas = {}; this.home = this.scheme; this.eye = null; this.handsAt = -1e4;
+    this.stage = stage; this.scheme = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keys'; this.keys = new Set(); this.live = false; this.lean = 0; this.fingers = new Fingers(); this.mouse = { x: 0, down: false, on: false }; this.tiltOn = false; this.tilt = null; this.coast = 0; this.onScheme = null; this.onAction = null; this.padWas = {}; this.home = this.scheme; this.eye = null; this.handsAt = this.padAt = -1e4;
     const left = ['KeyA', 'ArrowLeft'], right = ['KeyD', 'ArrowRight'], leap = ['Space', 'KeyW', 'ArrowUp']; this.map = new Map([...left.map((k) => [k, 'left']), ...right.map((k) => [k, 'right']), ...leap.map((k) => [k, 'leap'])]);
     addEventListener('keydown', (e) => { if (e.target instanceof HTMLInputElement) return; const a = this.map.get(e.code); if (a && this.live) { e.preventDefault(); this.keys.add(a); this.use('keys'); } if (!e.repeat) this.onAction?.(e.code, e); }); addEventListener('keyup', (e) => { const a = this.map.get(e.code); if (a) this.keys.delete(a); }); addEventListener('blur', () => this.release());
     stage.addEventListener('pointerdown', (e) => this.down(e)); addEventListener('pointermove', (e) => this.move(e)); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => this.up(e)); stage.addEventListener('contextmenu', (e) => e.preventDefault()); stage.addEventListener('touchstart', (e) => { if (this.live) e.preventDefault(); }, { passive: false });
@@ -20,6 +20,8 @@ export class Input {
   use(scheme) { if (this.scheme === scheme) return; this.scheme = scheme; if (scheme !== 'mouse') this.mouse.on = false; this.onScheme?.(scheme); }
   /** The phone itself is the stick, and the thumbs only leap and fly. */
   get tilted() { return this.tiltOn && this.tilt !== null; }
+  /** Somebody holds something right now, although nothing new may happen. */
+  get busy() { return !!(this.keys.size || this.fingers.size || this.mouse.down) || performance.now() - this.padAt < 500; }
   /** Whose words tell you what to do. */
   get words() { return this.scheme === 'touch' && this.tilted ? 'tilt' : this.scheme; }
   release() { this.keys.clear(); this.fingers.clear(); this.mouse.down = false; }
@@ -43,8 +45,9 @@ export class Input {
     this.onScheme?.(this.scheme); return '';
   }
   pad() {
-    const p = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null; if (!p) return null; const x = Math.abs(p.axes[0]) > .16 ? p.axes[0] : (p.buttons[15]?.pressed ? 1 : 0) - (p.buttons[14]?.pressed ? 1 : 0), leap = !!(p.buttons[0]?.pressed || p.buttons[7]?.pressed); if (x || leap) this.use('pad');
-    for (const [i, code] of [[0, 'Enter'], [1, 'Escape'], [9, 'KeyP'], [3, 'KeyR']]) { const d = !!p.buttons[i]?.pressed; if (d && !this.padWas[i]) this.onAction?.(code, null); this.padWas[i] = d; } return { x, leap };
+    const p = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null; if (!p) return null; const x = Math.abs(p.axes[0]) > .16 ? p.axes[0] : (p.buttons[15]?.pressed ? 1 : 0) - (p.buttons[14]?.pressed ? 1 : 0), leap = !!(p.buttons[0]?.pressed || p.buttons[7]?.pressed); if (x || leap) { this.use('pad'); this.padAt = performance.now(); }
+    for (const [i, code] of [[0, 'Enter'], [1, 'Escape'], [9, 'KeyP'], [3, 'KeyR']]) { const d = !!p.buttons[i]?.pressed, was = this.padWas[i]; this.padWas[i] = d; if (d && !was) this.onAction?.(code, null); }
+    const way = Math.abs(x) > .5 ? Math.sign(x) : 0; if (way && way !== this.padWas.way) this.onAction?.(way < 0 ? 'ArrowLeft' : 'ArrowRight', null); this.padWas.way = way; return { x, leap };
   }
   read(dt, run = null) {
     const pad = this.pad(), k = this.keys, f = this.fingers; let want = 0, leap = false, open = false, rate = 15; if (run) { f.air = !run.grounded; f.sky = !!run.sky; } f.tilted = this.tilted;
