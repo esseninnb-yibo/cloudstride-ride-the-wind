@@ -17,6 +17,9 @@ export const SKY = Object.freeze({
 export const FORK = Object.freeze({ out: 2.95, r: 2.6 });
 export const MOTE_GAP = 1.7, SKY_GAP = 2.3;
 export const CHEST = .95;                // light hangs at chest height
+/** What hangs across the way: how high its lower and its upper edge are. And how tall a traveler is, standing and crouching. No leap leads over it, except where everything is light; a fence of lightning reaches up into the clouds. */
+export const LINTEL = Object.freeze({ y: 1.25, top: 1.85, tall: 1.72, tucked: 1.02, light: .42 });
+export const hangs = (o) => o.type === 'lintel' || o.type === 'fence';
 // Height of a held leap / a held glide, t seconds after take-off.
 export function leapHeight(t, gravity = MOVE.gravity) { return MOVE.leap * t - gravity * t * t / 2; }
 export function glideHeight(t, gravity = MOVE.gravity, fall = MOVE.glideFall) {
@@ -221,6 +224,16 @@ export class Course {
     const len = count * spacing, half = this.w / 2;
     for (let i = 0; i < count; i++) this.block((i + .5) * spacing, side * (i % 2 ? -1 : 1) * half * .5, 'bolt');
     this.trail(len, (t) => -side * besidePost(t * count) * half * .6);
+    return this.run(len);
+  }
+  /**
+   * Something hangs across the whole way, so low that you have to crouch: a broken lintel, or a fence of lightning. The light goes down before it, and so do you.
+   * row: so many of them close behind each other, `close` metres apart: you stay down until you are through. Each of them knows the how-manieth it is and how far away the next one is.
+   */
+  under(count = 3, spacing = 15, { type = 'lintel', row = 1, close = 3.2, sway = 0 } = {}) {
+    const len = count * spacing, long = (row - 1) * close, at = (i) => (i + .5) * spacing - long / 2, dip = (d) => { let k = 0; for (let i = 0; i < count; i++) k = Math.max(k, clamp(1.9 - Math.max(at(i) - d, d - at(i) - long) / 1.6)); return k; };
+    for (let i = 0; i < count; i++) for (let j = 0; j < row; j++) this.block(at(i) + j * close, 0, type, row > 1 ? { nth: j, next: j < row - 1 ? close : 0 } : {});
+    this.trail(len, (t) => sway * besidePost(t * count + .5) * (1 - dip(t * len)), (t) => CHEST + (LINTEL.light - CHEST) * dip(t * len));
     return this.run(len);
   }
   gate(x = 0, len = 13) {

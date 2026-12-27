@@ -1,6 +1,6 @@
 import { h, icon } from './dom.js';
 import { t } from '../data/strings.js';
-import { body, show, sign } from '../camera/demo.js';
+import { body, ROUND, show, sign } from '../camera/demo.js';
 import { Reader } from '../camera/reader.js';
 import { clamp } from '../core/math.js';
 import { constellation } from './stars.js';
@@ -36,15 +36,16 @@ export class Mirror {
 /** The button that leads to the camera: a small figure shows the moves, then rests a little. The traveler on the title page does them too. */
 export class Invitation {
   constructor(still) { this.canvas = h('canvas'); this.demo = new Reader('body'); this.from = null; this.still = still; }
-  update(time) { const [g, w, H] = sharp(this.canvas); this.from ??= time; const at = (time - this.from) % 11, now = this.still ? 5 : at < 7 ? at : 0, r = this.demo.read(show('body', now), 1 + time - this.from), s = H * 1.12; figure(g, r.points, 'body', (p) => [w / 2 + (p[0] - 2 / 3) * s, (p[1] - .60) * s + H * .5], unitOf(r.points, 'body') * s, { open: r.open }); return r; }
+  update(time) { const [g, w, H] = sharp(this.canvas); this.from ??= time; const at = (time - this.from) % (ROUND + 4), now = this.still ? 5 : at < ROUND ? at : 0, r = this.demo.read(show('body', now), 1 + time - this.from), s = H * 1.12; figure(g, r.points, 'body', (p) => [w / 2 + (p[0] - 2 / 3) * s, (p[1] - .60) * s + H * .5], unitOf(r.points, 'body') * s, { open: r.open }); return r; }
 }
 const seen = (points) => points.map(([x, y, v]) => [(1 - x) * 4 / 3, y, v]), GHOST = seen(body({ size: .2, y: .84 }));       // where you stand best: two metres away, from your head to your hips
 /** One move on a round sign: what to do now. still: the pose that explains it best, for people who want less motion. */
 export class Sign {
   constructor(kind, move) { this.canvas = h('canvas.sign', { 'aria-hidden': 'true' }); this.kind = kind; this.move = move; this.from = null; }
   update(time, still = false) {
-    const [g, w, H] = sharp(this.canvas); if (!w) return; this.from ??= time; const p = seen(sign(this.kind, this.move, still ? { flap: .1, dive: 1.2 }[this.move] ?? 1 : time - this.from)), s = H * (this.kind === 'body' ? 1.08 : 1.2), mid = this.kind === 'body' ? .62 : .60;
-    figure(g, p, this.kind, (q) => [w / 2 + (q[0] - 2 / 3) * s, H / 2 + (q[1] - mid) * s], unitOf(p, this.kind) * s, { open: this.move === 'open' || this.move === 'fly' ? .6 : 0 });
+    const [g, w, H] = sharp(this.canvas); if (!w) return; this.from ??= time; const p = seen(sign(this.kind, this.move, still ? { flap: .1, dive: 1.2, duck: 1.2 }[this.move] ?? 1 : time - this.from)), s = H * (this.kind === 'body' ? 1.08 : 1.2), mid = this.kind === 'body' ? .62 : .60;
+    if (this.move === 'duck') { const y = H / 2 + ((this.kind === 'body' ? .435 : .52) - mid) * s, on = clamp((this.kind === 'body' ? p[0][1] - .36 : p[9][1] - .53) / .10); g.lineCap = 'round'; for (const [wide, tone] of [[.085, 'rgba(23,51,45,.75)'], [.042, '#ffcf64']]) { g.globalAlpha = .3 + .7 * on; g.lineWidth = H * wide; g.strokeStyle = tone; g.beginPath(); g.moveTo(w * .14, y); g.lineTo(w * .86, y); g.stroke(); } g.globalAlpha = 1; }       // the thing to go under
+    figure(g, p, this.kind, (q) => [w / 2 + (q[0] - 2 / 3) * s, H / 2 + (q[1] - mid) * s], unitOf(p, this.kind) * s * (this.move === 'duck' ? 1.4 : 1), { open: this.move === 'open' || this.move === 'fly' ? .6 : 0 });
   }
 }
 /** Tells you in the looking glass where to go: a ghost to step into, or arrows at the edge where you are cut off. */

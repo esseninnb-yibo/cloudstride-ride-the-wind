@@ -1,11 +1,13 @@
 import { GUIDE, SAID, TALK } from '../data/lines.js';
 import { language } from '../data/strings.js';
 import { JOURNEY } from './save.js';
+import { hangs } from '../core/course.js';
 
 const STORY = 3, ADVICE = 2, REMARK = 1;
 const REST = 12, AGAIN = 19, PAUSE = 3.5;       // seconds between two remarks, on the first try of a stage and on later ones; and between a remark and whatever was said before
 /** What a traveler may say something about, and how often they do when it happens. Each of these comes at most once in a ride. */
-const CHANCE = { leap: .22, ring: 1, swoop: .3, surge: .6, perfect: .5, close: 1, save: 1, bump: .8, feather: .8, storm: .85, lantern: .6, strike: .7 }, WORD = { swoop: 'dive', surge: 'wind' };
+const CHANCE = { leap: .22, ring: 1, swoop: .3, surge: .6, perfect: .5, close: 1, save: 1, bump: .8, feather: .8, storm: .85, lantern: .6, strike: .7, under: .7 }, WORD = { swoop: 'dive', surge: 'wind' };
+const hanging = (run, sec) => run.course?.obstacles.some((o) => hangs(o) && o.s > run.s + .2 && o.s < run.s + sec * run.v);
 const reading = (text) => Math.max(1.8, text.length * (language() === 'zh' ? .17 : .062));
 /**
  * Who says what, and when. One voice at a time: the story comes before advice, advice before a remark, and nobody remarks on anything while a hint asks for a move.
@@ -49,13 +51,13 @@ export class Talk {
   /** The ride begins. story: right after the whale took the colours. */
   begin(story = false) {
     const r = this.ride; r.spoke = this.t; if (story) this.say('narrator/homeward', { rank: STORY, wait: 6, gap: .25 }); else if (r.first && r.line) this.say(r.line, { rank: STORY, wait: 2.5, shown: r.kind === 'w' });
-    this.mouth.need(...['fall', 'back', 'low', 'won', 'perfect', 'close', 'save', 'bump', 'feather', 'wind', ...(r.kind === 's' ? ['leap'] : 'wr'.includes(r.kind) ? ['leap', 'ring', 'dive', 'storm', 'strike', 'lantern'] : ['sky', 'ring', 'dive'])].map((w) => this.way(r.who, w)), r.whale && !this.told.has(r.whale) ? r.whale : null, r.end);
+    this.mouth.need(...['fall', 'back', 'low', 'won', 'perfect', 'close', 'save', 'bump', 'feather', 'wind', ...(r.kind === 's' ? ['leap', 'under'] : 'wr'.includes(r.kind) ? ['leap', 'ring', 'dive', 'storm', 'strike', 'lantern', 'under'] : ['sky', 'ring', 'dive'])].map((w) => this.way(r.who, w)), r.whale && !this.told.has(r.whale) ? r.whale : null, r.end);
   }
   /** Somebody else has taken the light: from now on their traveler speaks. */
   take(who) { const r = this.ride; if (!r) return; Object.assign(r, { who, spoke: this.t, done: new Set() }); this.mouth.need(...['taken', 'fall', 'back', 'low', 'close', 'bump', 'ring', 'dive', 'storm'].map((w) => this.way(who, w))); }
   named(id, body) { const g = GUIDE[id]; return !g ? null : Array.isArray(g) ? `narrator/${id}` : g[body] ? `narrator/${id}-${body}` : g.any ? `narrator/${id}-any` : null; }
   /** Advice of the narrator: once in a session, only while somebody is learning, and never for what they already do. */
-  advise(id, run) { const r = this.ride, name = this.named(id, r.body); if (name && r.learning && !this.told.has(id) && !run.lessons?.[id] && this.say(name, { wait: id === 'lean' || id === 'sail' ? 3 : 1.2, gap: .2 })) this.told.add(id); }
+  advise(id, run) { const r = this.ride; if (id === 'stay') id = 'duck'; const name = this.named(id, r.body); if (name && r.learning && !this.told.has(id) && !run.lessons?.[id] && this.say(name, { wait: id === 'lean' || id === 'sail' ? 3 : 1.2, gap: .2 })) this.told.add(id); }
   /** A traveler says something about what has just happened. sure: this is worth a word at any time. */
   remark(what, { wait = .4, gap = .2, sure = false } = {}) {
     const r = this.ride, word = WORD[what] || what; if (!sure && (r.done.has(word) || this.hint || this.now || this.queue.length || this.t - r.spoke < (r.first ? REST : AGAIN) || this.t - this.free < PAUSE || this.random() > CHANCE[what])) return; r.done.add(word); r.spoke = this.t; this.say(this.use(r.who, word), { rank: REMARK, wait, gap, shown: true });
@@ -65,7 +67,7 @@ export class Talk {
       case 'prompt': this.advise(e.id, run); break;
       case 'draft': if (r.kind === 'f' && r.first && run.time < 4) this.remark('sky', { sure: true, wait: 5, gap: .5 }); break;       // the first wind under the wings
       case 'ring': if (e.row === 4) this.remark('ring'); break;
-      case 'leap': case 'swoop': case 'surge': case 'perfect': case 'close': case 'save': case 'bump': case 'feather': if (run.time > 5) this.remark(e.type); break;
+      case 'leap': case 'swoop': case 'surge': case 'perfect': case 'close': case 'save': case 'bump': case 'feather': if (run.time > 5) this.remark(e.type); break; case 'under': if (!hanging(run, 1.6)) this.remark('under', { gap: .1 }); break;       // only once there is nothing more to duck under
       case 'fall': r.falls++; if (this.now?.rank === REMARK) this.quiet(); if (r.falls % 2) this.remark('fall', { sure: true, wait: .5, gap: .05 }); break;       // every other time
       case 'caught': if (run.petals === 1 && !run.relaxed && !run.mercy && !r.done.has('low')) this.remark('low', { sure: true, wait: 1.4 }); else if (r.falls === 1 || r.falls % 2 === 0) this.remark('back', { sure: true, wait: 1.4 }); break;
       case 'mark': if (e.id === 'whale' && r.whale && !this.told.has(r.whale)) { this.told.add(r.whale); r.spoke = this.t; this.say(r.whale, { rank: STORY, wait: 3, after: 2.2, shown: true }); } break;

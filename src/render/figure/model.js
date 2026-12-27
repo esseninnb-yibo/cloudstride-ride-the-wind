@@ -63,7 +63,7 @@ function sculpt(t, config, { info, geometry, map }) {
   return {
     cape: { ...cut, top, limbs: [0, 1].flatMap((i) => [[t.arms[i], t.elbows[i], info.sleeves[0]], [t.elbows[i], t.wrists[i], info.sleeves[1]]]), relief: info.relief, from: pins[8][2], seat, grip: Math.round(.52 / cut.length * 12) },
     move(o, st, W, sq, dt, phase) {
-      const crouch = Math.max(0, sq), run = W.run, lean = st.lean, twist = o[1] * run, beat = Math.cos(phase) * run, gale = clamp(st.speed / 12) * (st.calm ? .25 : 1), wide = W.glide + W.soar, arch = W.glide * .30 + W.soar * .42 + W.dive * .16 + W.fall * .10 + W.cheer * .10 - W.ride * .16 - W.leap * .10 - crouch * .25 + Math.sin(st.time * 1.7) * .012;
+      const crouch = Math.max(0, sq), run = W.run, lean = st.lean, twist = o[1] * run, beat = Math.cos(phase) * run, gale = clamp(st.speed / 12) * (st.calm ? .25 : 1), wide = W.glide + W.soar, arch = W.glide * .30 + W.soar * .42 + W.dive * .16 + W.fall * .10 + W.cheer * .10 - W.ride * .16 - W.duck * 1.60 - W.leap * .10 - crouch * .25 + Math.sin(st.time * 1.7) * .012;
       body.rotation.set(o[0], o[1], -lean * (1 - .25 * W.glide + .3 * (W.soar + W.dive)), 'ZYX'); body.position.y = o[2] - crouch * .16; body.position.z = o[22]; body.scale.set(1 + sq * .05, 1 - sq * .06, 1 + sq * .05);
       // the hips answer the legs, the shoulders answer the arms
       j.pelvis.position.set(rest.x + beat * .016, rest.y, rest.z); j.pelvis.rotation.set(0, -twist * 1.7, beat * .07); j.waist.rotation.set(arch * .5, twist * .85, -beat * .06 + lean * .10); j.chest.rotation.set(arch * .5, twist * .85, -beat * .03 + lean * .10);

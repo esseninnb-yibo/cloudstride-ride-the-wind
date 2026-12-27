@@ -9,7 +9,7 @@ const num = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d), pick 
 export const JOURNEY = Object.freeze(Array.from({ length: SKYWAY_COUNT }, (_, id) => [{ kind: 's', id }, { kind: 'f', id }]).flat());
 /** With so many lanterns lit, one after the other, another whale of the lost family finds its way home. */
 export const HOMING = Object.freeze([5, 15, 30, 50, 80]);
-const WAY = 2;       // which laws the endless way follows; a best of today from other laws means nothing any more
+const WAY = 3;       // which laws the endless way follows; a best of today from other laws means nothing any more
 const stages = (list, n) => Array.from({ length: n }, (_, i) => { const a = list?.[i] || {}; return { stars: num(a.stars, 0, 3, 0) | 0, score: num(a.score, 0, 1e7, 0) | 0, share: num(a.share, 0, 1, 0), feathers: Array.isArray(a.feathers) ? [...new Set(a.feathers.filter((f) => Number.isInteger(f) && f >= 0 && f < 9))] : [], ghost: text(a.ghost, 6000), pose: isPose(a.pose) ? a.pose : '' }; });
 export function clean(raw) {
   const r = raw && typeof raw === 'object' ? raw : {}, s = r.settings || {}, w = r.windway || {}, today = w.way === WAY ? w : {}, relay = r.relay || {}, seen = r.seen || {};
@@ -18,7 +18,7 @@ export function clean(raw) {
     windway: { score: num(w.score, 0, 1e8, 0) | 0, distance: num(w.distance, 0, 1e6, 0) | 0, way: WAY, lit: num(w.lit, 0, 1e6, 0) | 0, most: num(w.most, 0, 1e4, 0) | 0, day: text(today.day, 10), dayLit: num(today.dayLit, 0, 1e4, 0) | 0, dayScore: num(today.dayScore, 0, 1e8, 0) | 0, dayDistance: num(today.dayDistance, 0, 1e6, 0) | 0, dayGhost: text(today.dayGhost, 9000) },
     relay: { 2: num(relay[2], 0, 1e4, 0) | 0, 3: num(relay[3], 0, 1e4, 0) | 0, 4: num(relay[4], 0, 1e4, 0) | 0 },       // the most lanterns that so many people have lit with one light
     traveler: pick(r.traveler, ['aerin', 'lyra', 'faye'], 'aerin'), cloak: num(r.cloak, 0, CLOAKS.length - 1, 0) | 0, name: text(r.name, 16),
-    seen: { prologue: !!seen.prologue, lessons: !!seen.lessons, finale: !!seen.finale, body: !!seen.body, hand: !!seen.hand },       // body, hand: has practised in front of the camera
+    seen: { prologue: !!seen.prologue, lessons: !!seen.lessons, duck: !!seen.duck, finale: !!seen.finale, body: !!seen.body, hand: !!seen.hand },       // body, hand: has practised in front of the camera
     settings: { music: num(s.music, 0, 1, .8), sound: num(s.sound, 0, 1, .9), voice: num(s.voice, 0, 1, .9), gentle: !!s.gentle, calm: typeof s.calm === 'boolean' ? s.calm : null, quality: pick(s.quality, ['auto', 'high', 'low'], 'auto'), lang: pick(s.lang, ['en', 'zh'], null), tilt: !!s.tilt, eyes: pick(s.eyes, ['body', 'hand'], 'body'), lens: typeof s.lens === 'string' ? s.lens.slice(0, 200) : '' },
   };
 }

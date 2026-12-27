@@ -3,6 +3,7 @@ import { texture } from './paint.js';
 import { haloMaterial } from './light.js';
 import { Ribbon } from './fx.js';
 import { clamp } from '../core/math.js';
+import { hangs } from '../core/course.js';
 import { Beside } from '../game/ghost.js';
 import { figure } from './figure/model.js';
 import { Traveler } from './figure/traveler.js';
@@ -36,7 +37,7 @@ class Shade {
   move(dt, view, run, q) {
     const m = this.ghost.doing(run.time, view.course.skies.some((k) => q.s >= k.a && q.s <= k.b), this.m), tr = this.body, up = !['run', 'idle', 'cheer'].includes(m.does), vx = clamp(m.vx, -9, 9);
     view.route.place(q.s, q.x, q.y, tr.root.position); tr.root.rotation.set(0, (m.turn || 0) - (clamp(vx * .055, -.3, .3) + view.route.at(q.s, this.p).yaw), 0); this.stride += up ? dt * 3 : m.v * dt * 1.2;
-    tr.update(dt, { want: { [m.does]: 1 }, speed: m.v, vx, vy: up ? clamp(m.vy, -16, 16) : 0, lean: clamp(vx / 3.6, -1, 1), wind: 0, flow: 0, time: view.time + 1.7, stride: this.stride, calm: false, light: true, you: null });
+    tr.update(dt, { want: { [m.does === 'run' && view.course.obstacles.some((o) => hangs(o) && o.s > q.s - .8 && o.s < q.s + m.v * .22) ? 'duck' : m.does]: 1 }, speed: m.v, vx, vy: up ? clamp(m.vy, -16, 16) : 0, lean: clamp(vx / 3.6, -1, 1), wind: 0, flow: 0, time: view.time + 1.7, stride: this.stride, calm: false, light: true, you: null });
   }
 }
 /** Everybody who flies along: nobody, one, or all who went before you. A weak computer draws only the best of them as a figure; the others are lights. */

@@ -1,7 +1,7 @@
 import { clamp } from '../core/math.js';
 /**
- * Turns the points found in a camera picture into the two verbs of the game: lean and open.
- * One idea for both ways to play: tilt to lean, open up (arms or hand) to leap and glide, close to run.
+ * Turns the points found in a camera picture into the three verbs of the game: lean, open and duck.
+ * One idea for both ways to play: tilt to lean, open up (arms or hand) to leap and glide, close to run, go down to let the wind pass above you.
  * Between the rides, on every page with choices, two more signs: one arm shows the way to the next choice, both arms say yes.
  * Points arrive as [x, y, visibility] in 0..1 of an unmirrored picture; everything here is seen from the player: right is right.
  * Angles are in degrees, lengths in shoulder widths. Nothing here knows about cameras, screens or real time.
@@ -15,6 +15,7 @@ export const FEEL = Object.freeze({
   press: .55, release: .34, ahead: .05,          // open enough to leap, closed enough to run; look this many seconds ahead, to make up for the camera's delay
   stroke: .42, quick: 2.2, least: .1, tire: .5,  // a wing beat: a clear stroke from the last turning point counts too, at this speed and from this height on. Arms that sink slowly are only tired
   settle: .6, lost: .3,                          // stand still this long to set the middle; forget you after this long
+  duck: { body: [.6, .35], hand: [.9, .5], ahead: .06, long: 4, gone: 1.4, hop: .12 },       // so far below your usual height you are down, so far below you are up again (shoulder widths, or lengths of the palm); look this many seconds ahead; after so many seconds this is your new height; whoever sinks out of the picture is still down for so long; and a hop leads so far above that height
   show: { comes: [.6, 50, 30], stays: [.35, 62, 15], near: .35, body: .25, hand: .14, yes: .45 },       // an arm that shows the way: stretched this far, the other one no higher than this and lower by so much (degrees), and at the same place (shoulder widths) for so many seconds; and how far open the lower of two arms has to be that say yes
 });
 
@@ -36,16 +37,16 @@ export function readBody(p) {
   };
   const l = arm(shL, elL, wrL, -1), r = arm(shR, elR, wrR, 1), level = (l.up + r.up) / 2, wings = clamp((level - 50) / 25) * clamp((150 - level) / 25), lean = (line + spine) / 2, bank = (l.up - r.up) / 2 * .55 * wings;
   const steady = Math.min(hipL[2], hipR[2]) > .5, height = -(steady ? sh[1] * .5 + hip[1] * .5 : sh[1] * .6 + (earL[1] + earR[1]) * .2);
-  return { lean, bank, open: clamp((clamp(l.open) + clamp(r.open)) / 2), wing: (l.open + r.open) / 2, both: Math.min(l.open, r.open), height, size, steady, left: Math.max(l.up, l.open * 85), right: Math.max(r.up, r.open * 85), aim: [l.aim, r.aim], hands: [l.hand, r.hand] };
+  return { lean, bank, open: clamp((clamp(l.open) + clamp(r.open)) / 2), wing: (l.open + r.open) / 2, both: Math.min(l.open, r.open), height, size, steady, y: sh[1], unit: size, line, left: Math.max(l.up, l.open * 85), right: Math.max(r.up, r.open * 85), aim: [l.aim, r.aim], hands: [l.hand, r.hand] };
 }
 /** Hand points: 0 wrist, then four for the thumb and for each finger. */
 export function readHand(p) {
   const palm = between(p[5], p[9], p[13], p[17]), fold = [8, 12, 16, 20].reduce((n, tip) => n + apart(p[tip], p[0]) / Math.max(apart(p[tip - 2], p[0]), 1e-4), 0) / 4, wing = clamp((fold - .85) / .4, -.5, 1.3), open = clamp(wing);      // finger tips against middle joints: .65 for a fist, 1.4 for a flat hand
-  return { lean: slant(p[0], palm), bank: 0, open, wing, both: wing, height: 0, size: 1, steady: false, left: open * 85, right: open * 85 };
+  const lean = slant(p[0], palm); return { lean, bank: 0, open, wing, both: wing, height: 0, size: 1, steady: false, y: (p[0][1] + palm[1]) / 2, unit: Math.max(apart(p[0], palm), 1e-4), line: lean, left: open * 85, right: open * 85 };
 }
 
 export class Reader {
-  constructor(kind) { this.kind = kind; this.feel = FEEL[kind]; this.zero = 0; this.settled = false; this.tilts = new Calm(3, .12); this.recent = []; this.time = 0; this.seenAt = -9; this.hopAt = -9; Object.assign(this, { seen: false, tilt: 0, lean: 0, open: 0, wing: 0, speed: 0, turn: 0, low: 0, wide: false, held: false, left: 0, right: 0, way: 0, shows: 0, from: null, since: 0, points: null }); }
+  constructor(kind) { this.kind = kind; this.feel = FEEL[kind]; this.zero = 0; this.settled = false; this.tilts = new Calm(3, .12); this.recent = []; this.time = 0; this.seenAt = -9; this.hopAt = -9; Object.assign(this, { seen: false, tilt: 0, lean: 0, open: 0, wing: 0, speed: 0, turn: 0, low: 0, wide: false, held: false, left: 0, right: 0, way: 0, shows: 0, from: null, since: 0, points: null, down: false, sunk: 0, fall: 0, tall: null, unit: 0, calm: 0, downAt: 0 }); }
   /** The sign for yes, on every page: the hand open, or both arms, each of them well away from the body. */
   get yes() { return this.wide && (this.kind === 'hand' || (!!this.points && this.now.both > FEEL.show.yes)); }
   /** Nothing is meant: both arms hang, or the hand is held upright. */
@@ -61,28 +62,38 @@ export class Reader {
   beat({ wing, both }, dt) {
     this.speed += .6 * ((wing - this.wing) / dt - this.speed); this.wing = wing; const soon = wing + this.speed * FEEL.ahead, sink = FEEL.tire * dt;
     if (this.wide) { this.turn = Math.max(wing, this.turn - sink); if ((soon < FEEL.release && this.speed < .7) || (this.turn - soon > FEEL.stroke && this.speed < -FEEL.quick)) { this.wide = false; this.turn = wing; this.low = both; } }
-    else { this.turn = Math.min(wing, this.turn + sink); this.low = Math.min(both, this.low + sink); if ((soon > FEEL.press && soon - this.turn > .2) || (soon - this.turn > FEEL.stroke && both - this.low > FEEL.stroke * .4 && wing > FEEL.least && this.speed > FEEL.quick)) { this.wide = true; this.turn = wing; } }
+    else { this.turn = Math.min(wing, this.turn + sink); this.low = Math.min(both, this.low + sink); if (!this.sinking && ((soon > FEEL.press && soon - this.turn > .2) || (soon - this.turn > FEEL.stroke && both - this.low > FEEL.stroke * .4 && wing > FEEL.least && this.speed > FEEL.quick))) { this.wide = true; this.turn = wing; } }
+  }
+  /** On the way down, or down already: arms that are stretched forward for balance are no wings. */
+  get sinking() { return this.kind === 'body' && (this.down || (this.fall > 1 && this.sunk > .08)); }
+  /** Down on your knees, or bent forward: your shoulders (or your hand) are well below the place where they usually are. That place follows you, quickly when you stretch, slowly when you sink, and not at all while you are down. */
+  sink({ y, unit }, dt, time) {
+    const D = FEEL.duck, [press, release] = D[this.kind]; if (this.tall === null || this.meeting) { this.tall = y; this.unit = unit; this.sunk = this.fall = this.calm = 0; this.down = false; return; }
+    const sunk = (y - this.tall) / this.unit; this.fall += .5 * ((sunk - this.sunk) / dt - this.fall); this.sunk = sunk; const soon = sunk + this.fall * D.ahead, still = Math.abs(this.fall) < .6; this.calm = still ? this.calm + dt : 0;
+    if (!this.down) { if (soon > press && sunk > release) { this.down = true; this.downAt = time; } } else if (sunk < release || (soon < release && this.fall < -1.5)) this.down = false;
+    const rate = this.down ? (time - this.downAt > D.long ? 2 : 0) : sunk < 0 ? (still ? (this.calm > .3 ? 5 : 1.2) : .25) : still ? .5 : .12; this.tall += (y - this.tall) * Math.min(1, dt * rate); if (!this.down && still) this.unit += (unit - this.unit) * Math.min(1, dt * .8);
   }
   /** Somebody else will stand there: until met() every quiet moment sets the middle again. Once it is found it takes a longer and quieter one, for they may try how leaning feels. */
   meet() { this.meeting = true; this.settled = false; this.recent = []; }
   met() { this.meeting = false; }
   /** Nobody is there, or no pictures arrive any more. */
-  lose() { this.points = null; this.seen = this.wide = this.held = false; this.lean = 0; this.way = this.shows = 0; this.recent = []; }
+  lose() { this.points = null; this.seen = this.wide = this.held = this.down = false; this.sunk = this.fall = 0; this.lean = 0; this.way = this.shows = 0; this.recent = []; }
   /** points: what the camera found, or null. time in seconds. aspect: picture width / height. */
   read(points, time, aspect = 4 / 3) {
     const dt = clamp(time - this.time, .004, .2), gone = time - this.seenAt; this.time = time;
-    if (!points) { this.points = null; if (gone > FEEL.lost) this.lose(); return this; }
-    if (gone > 1.2) { this.settled = false; this.recent = []; this.tilts.v = null; this.tilts.d = 0; this.speed = 0; this.open = this.wing = this.turn = this.low = 0; } this.seenAt = time; this.seen = true;
+    if (!points) { this.points = null; if (gone > (this.down ? FEEL.duck.gone : FEEL.lost)) this.lose(); return this; }
+    if (gone > 1.2) { this.settled = false; this.recent = []; this.tilts.v = null; this.tilts.d = 0; this.speed = 0; this.open = this.wing = this.turn = this.low = 0; this.tall = null; } this.seenAt = time; this.seen = true;
     const p = this.points = points.map(([x, y, v]) => [(1 - x) * aspect, y, v]), now = (this.kind === 'body' ? readBody : readHand)(p); this.now = now; this.left = now.left; this.right = now.right;
-    this.open = now.open; this.beat(now, dt);
+    this.open = now.open; this.sink(now, dt, time); this.beat(now, dt);
     // The middle: how you stand when you stand still. Later it follows you very slowly.
     const r = this.recent; r.push({ time, lean: now.lean, open: now.open, height: now.height, size: now.size, steady: now.steady }); while (r[0].time < time - .8) r.shift();
     if (!this.settled || this.meeting) { const [long, still] = this.settled ? [.75, 2] : [FEEL.settle, 5], last = r.filter((q) => q.time > time - long), all = last.map((q) => q.lean), mean = all.reduce((a, b) => a + b, 0) / all.length; if (r[0].time < time - long && last.every((q) => q.open < .45) && Math.max(...all) - Math.min(...all) < still && Math.abs(mean) < this.feel.zero) { this.zero = mean; this.settled = true; } }
-    else if (!this.wide && Math.abs(now.lean - this.zero) < this.feel.dead * 2) this.zero += (now.lean - this.zero) * dt / 15;
+    else if (!this.wide && !this.down && Math.abs(now.lean - this.zero) < this.feel.dead * 2) this.zero += (now.lean - this.zero) * dt / 15;
     // Lean with the body, bank with the arms, or both: the clearer one counts.
-    const body = now.lean - this.zero, bank = now.bank, both = body * bank > 0 ? Math.sign(body) * Math.max(Math.abs(body), Math.abs(bank)) : body + bank; this.tilt = this.tilts.next(both, dt, FEEL.ahead); const t = Math.abs(this.tilt); this.lean = Math.sign(this.tilt) * clamp((t - this.feel.dead) / (this.feel.full - this.feel.dead)); this.show(now, time);
-    // A real hop leaps too: shoulders and hips rise together, quickly. Measured against your usual width, which does not tremble like that of a single picture.
-    if (this.kind === 'body' && time - this.hopAt > .55) { const usual = r.reduce((n, q) => n + q.size, 0) / r.length, low = r.filter((q) => q.time > time - .22 && q.steady === now.steady).reduce((a, q) => (q.height < a.height ? q : a), now), rise = (now.height - low.height) / usual; if (rise > .2 && rise / Math.max(time - low.time, .03) > 1.5) this.hopAt = time; }
+    // While you go down your back tells nothing, it may even point at the camera; then the shoulders alone do, and less of it.
+    const deep = this.kind === 'body' ? clamp((this.sunk - .15) / .35) : 0, body = (now.lean + (now.line * .7 - now.lean) * deep) - this.zero * (1 - deep), bank = now.bank, both = body * bank > 0 ? Math.sign(body) * Math.max(Math.abs(body), Math.abs(bank)) : body + bank; this.tilt = this.tilts.next(both, dt, FEEL.ahead); const t = Math.abs(this.tilt); this.lean = Math.sign(this.tilt) * clamp((t - this.feel.dead) / (this.feel.full - this.feel.dead)); this.show(now, time);
+    // A real hop leaps too: shoulders and hips rise together, quickly, and higher than you stand. Measured against your usual width, which does not tremble like that of a single picture.
+    if (this.kind === 'body' && this.sunk < -FEEL.duck.hop && time - this.hopAt > .55) { const usual = r.reduce((n, q) => n + q.size, 0) / r.length, low = r.filter((q) => q.time > time - .22 && q.steady === now.steady).reduce((a, q) => (q.height < a.height ? q : a), now), rise = (now.height - low.height) / usual; if (rise > .2 && rise / Math.max(time - low.time, .03) > 1.5) this.hopAt = time; }
     this.held = this.wide || time - this.hopAt < .2; return this;
   }
 }

@@ -4,6 +4,7 @@ import { CHEST, Course } from '../core/course.js';
 import { clamp, hashString, rng } from '../core/math.js';
 
 const SECONDS = 17;       // on the path from one lantern to the next, however fast the wind has become
+const DUCKS = ['under', 'tunnel', 'hurdles'];
 const PACE = [1, 1, .8, .62, .5];       // so many people carry one light: the more they are, the slower the wind grows, for everybody shall fly twice
 /** What the way is like after so many legs. The wind grows with every leg, a little faster when storms have been chosen, and a storm itself is as hard as a calm way will be two legs later. */
 export function wild(leg, lit = leg, storm = false) {
@@ -23,7 +24,7 @@ export class Windway extends Course {
   /** The whole way from here to the next two rings. It is laid when the last ones have been chosen between, far behind the clouds. */
   lay(storm) {
     const p = PACE[this.crew], set = this.crew > 1 && !this.leg; Object.assign(this, wild(this.leg * p, this.lit * p, storm)); this.storm = storm; this.w = this.width; this.random = rng(this.seed * 31 + this.leg * 7919 + this.lit * 131 + (storm ? 17 : 0)); if (this.leg) this.regions.push({ a: this.s - 20, world: this.world, speed: this.speed, storm });
-    const from = this.s - 12; if (set) this.weave(26, 1.1, 1); else { if (!this.leg) this.weave(24, 1.1, 1).line(8).gap(4.4); else this.rest(4); this.prompt('lamp', this.leg ? 6 : 0); while (this.s - from < SECONDS * this.speed) this.beat(); }
+    const from = this.s - 12; this.beats = 0; if (set) this.weave(26, 1.1, 1); else { if (!this.leg) this.weave(24, 1.1, 1).line(8).gap(4.4); else this.rest(4); this.prompt('lamp', this.leg ? 6 : 0); while (this.s - from < SECONDS * this.speed) this.beat(); }
     this.lantern(set ? 0 : storm ? 2 : 1); this.cross(); this.sort();
   }
   /** You have flown through one of the two rings. */
@@ -31,7 +32,8 @@ export class Windway extends Course {
   /** An old arch with a dead lantern, on a place wide enough to come to rest. worth 0: it burns already. */
   lantern(worth) { this.wide(Math.max(this.width, 3.4)).line(8).run(4); this.lanterns.push({ id: ++this.ids, s: this.s, x: this.x, worth }); this.lit += worth; this.run(16); }
   beat() {
-    const h = this.heat, e = this.gusts, r = this.random, d = this.turn(), wind = 5 + h * 2.8 + e * .8 + (this.storm ? .5 : 0) + r() * .6, k = (this.speed / 9.4) ** (.62 - e * .22);   // lengths grow with speed, a little slower than it
+    const h = this.heat, e = this.gusts, r = this.random, d = this.turn(), wind = 5 + h * 2.8 + e * .8 + (this.storm ? .5 : 0) + r() * .6, v = this.speed, k = (v / 9.4) ** (.62 - e * .22);   // lengths grow with speed, a little slower than it; only what you duck under comes at the same pace in every wind, because knees do not get any faster
+    const what = { type: this.storm ? 'fence' : 'lintel' };
     const beats = {
       weave: () => this.weave((20 + r() * 14) * k, 1.15, 1 + r() * .4),
       wind: () => this.wind((30 + r() * 16) * k, d, wind),
@@ -51,11 +53,15 @@ export class Windway extends Course {
       tilt: () => this.tilt(.18 + h * .08 + e * .06, 1.1 + e * .2).weave(28 * k, .8, 1).tilt().run(3),
       bolts: () => this.bolts(3 + Math.round(h * 2), (13.6 - h * 1.2 - e * 1.6) * k, d),
       boltgap: () => this.bolts(2, (13 - e * 1.4) * k, d).gap(4.6 * k, { land: 11 * k }),
+      under: () => this.under(1 + Math.round(h * 1.5), (1.75 - h * .2) * v, { ...what, sway: h > .5 ? d * this.w * .2 : 0 }).line(.3 * v).gap(4.6 * k, { dx: d, land: 10 * k }),
+      tunnel: () => this.under(1, 2.9 * v, { ...what, row: 3 + Math.round(h * 2), close: .34 * v }).line(.35 * v).glide(8.6 * k, { dx: d, land: 11 * k }),
+      hurdles: () => { for (let i = 0, n = 2 + Math.round(h); i < n; i++) this.gap(4.5 * k, { dx: i % 2 ? -d * .6 : d * .6, land: .4 * v }).under(1, 2.2 * v, what); return this.gap(4.5 * k, { land: 10 * k }); },
     };
     const open = this.storm ? ['wind', 'turnwind', 'bolts', 'bolts', 'boltgap', 'glide', 'galeglide'] : ['weave', 'wind', 'gap', 'glide', 'gates', 'updraft'];
-    if (h > .2) open.push('slalom', 'birds', 'split', 'turnwind'); if (h > .35) open.push('branches', 'galeglide', 'sway', 'stones'); if (h > .5) open.push('tilt', 'beam', 'stones');
-    let kind = this.pick(open); for (let i = 0; i < 6 && kind === this.last; i++) kind = this.pick(open);
+    if (h > .2) open.push('slalom', 'birds', 'split', 'turnwind'); if (h > .35) open.push('branches', 'galeglide', 'sway', 'stones', 'stones', ...DUCKS); if (h > .5) open.push('tilt', 'beam', 'stones', 'stones');
+    let kind = this.pick(open); for (let i = 0; i < 6 && kind === this.last; i++) kind = this.pick(open); const due = this.leg && ++this.beats; if (this.storm && due === 1) kind = 'boltgap'; if (this.storm && due === 3 && h > .35) kind = this.pick(['stones', 'stones', 'galeglide']); if (due === 2 && !DUCKS.includes(this.last)) kind = this.leg < 2 ? 'under' : this.pick(DUCKS);       // every storm has lightning and broken ground, and from the second leg on everybody bends their knees at least once
     if (kind.startsWith('bolt') && this.thunder !== this.leg) { this.thunder = this.leg; this.prompt('bolt', -2); }       // before the first lightning of a storm
+    if (DUCKS.includes(kind) && this.stooped !== this.leg) { this.stooped = this.leg; this.prompt(kind === 'tunnel' ? 'stay' : 'duck', -1.4 * v); }
     this.last = kind; beats[kind]();
     if (r() < .22) this.feather(2, d * (this.w / 2 - .3));
     this.rest((3.4 + (1 - h) * 2.4 - e) * k);
