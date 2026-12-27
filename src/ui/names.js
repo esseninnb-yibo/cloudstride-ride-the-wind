@@ -8,6 +8,19 @@ export const plumes = (have) => h('span.fe', {}, [0, 1, 2].map((i) => { const e 
 export const card = (kind, n) => `./assets/worlds/${WORLDS[n].key}-${kind === 'f' ? 'flight' : 'card'}.webp`;
 /** A score that counts up while the stars appear. wait: milliseconds before it begins. */
 export function countUp(e, score, wait = 0) { const from = performance.now() + wait, go = (now) => { const u = Math.min(1, (now - from - 250) / 900); if (u > 0) e.textContent = num(score * (1 - (1 - u) ** 3)); if (u < 1 && e.isConnected) requestAnimationFrame(go); }; requestAnimationFrame(go); }
+/** So many lanterns, in words. */
+export const lamps = (n) => (n === 1 ? t('lamps.one') : t('lamps.n', { n }));
+/** Every lantern that has been lit, side by side like on a string. list: { tone: the colour of whoever lit it, storm: lit in one } */
+export const beads = (list) => h('div.beads' + (list.length > 12 ? '.lots' : ''), { 'aria-hidden': 'true' }, list.map(({ tone = null, storm = false }, i) => { const e = icon('lamp'); e.classList.toggle('wild', storm); e.style.setProperty('--i', Math.min(i, 16)); if (tone) { e.classList.add('own'); e.style.setProperty('--c', tone); } return e; }));
+/** The same for one ride: a lantern lit in a storm counts twice. */
+export const strung = (list) => beads(list.flatMap((worth) => Array(worth).fill({ storm: worth > 1 })));
+/** What the end of an endless ride says first. */
+export const lit = (r) => (r.lanterns ? t('homing.lit', { n: lamps(r.lanterns) }) : t('ended'));
+export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** A new best, or the best so far. w: on the endless way lanterns count. */
+export function bestOf(news, r, w = false) {
+  const { best, before } = news; if (best && r.score) return h('span.flag', {}, t('newBest')); const was = w && before.lanterns ? lamps(before.lanterns) : before.score ? num(before.score) : ''; return was ? h('span.was', {}, `${t('best')} ${was}`) : null;
+}
 const said = (list, i) => list[i][language() === 'zh' ? 1 : 0];
 export const placeName = (i) => said(STRINGS.places, i);
 /** People who take turns are called by the colour of their cloak. */

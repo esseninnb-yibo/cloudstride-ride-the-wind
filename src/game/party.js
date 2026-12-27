@@ -26,3 +26,25 @@ export class Party {
   get ranking() { const list = [...this.rides].sort((a, b) => b.score - a.score); return list.map((r) => ({ ...r, place: 1 + list.filter((o) => o.score > r.score).length })); }
   next() { this.round++; this.deal(); }
 }
+/**
+ * The same people with one light: they carry it along the endless way in turns. At every lantern somebody else takes it, the petals belong to all of them,
+ * and what counts in the end is how many lanterns burn. first: who sets out. seed: which way it is.
+ */
+export class Relay {
+  constructor(size = LEAST, { first = 0, seed = 1 } = {}) { this.size = clamp(Math.round(size) || LEAST, LEAST, MOST); this.first = first % this.size; this.seed = seed; this.restart(); }
+  get relay() { return true; }
+  /** The same way once more, from its beginning. */
+  restart() { this.turn = this.first; this.legs = []; this.from = { lanterns: 0, s: 0 }; this.over = false; this.course = null; }
+  /** Who has the light. When it has gone out: who sets out with the next one. */
+  get now() { return (this.turn + (this.over ? 1 : 0)) % this.size; }
+  get others() { return Array.from({ length: this.size - 1 }, (_, i) => (this.now + 1 + i) % this.size); }
+  get rides() { return this.legs; }
+  /** The light has come to a lantern, or has gone out: what this one has brought along since they took it. */
+  note({ lanterns, s }) { this.legs.push({ who: this.now, lanterns: lanterns - this.from.lanterns, metres: Math.max(0, Math.round(s - this.from.s)) }); this.from = { lanterns, s }; }
+  next() { this.turn++; }
+  /** Nobody carries it any further. Whoever has not even set out has flown nothing, and will begin next time. */
+  end(run) { if (this.over) return; if (this.legs.length && run.lanterns === this.from.lanterns && run.s < this.from.s + 20) this.turn--; else this.note(run); this.over = true; }
+  get lanterns() { return this.from.lanterns; }
+  /** What everybody has done, in the order of the colours. */
+  get shares() { return Array.from({ length: this.size }, (_, who) => this.legs.filter((l) => l.who === who).reduce((a, l) => ({ who, lanterns: a.lanterns + l.lanterns, metres: a.metres + l.metres, legs: a.legs + 1 }), { who, lanterns: 0, metres: 0, legs: 0 })); }
+}

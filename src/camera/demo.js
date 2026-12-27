@@ -4,10 +4,10 @@ import { ease } from '../core/math.js';
  * The checks use it too: a player who never gets tired.
  */
 const A = 4 / 3, raw = (list) => list.map(([x, y]) => [1 - x / A, y, 1]), add = (p, d, n) => [p[0] + d[0] * n, p[1] + d[1] * n];
-/** lean in degrees to the right, arms 0 hanging to 90 like wings, bank tips the wings only. */
+/** lean in degrees to the right, arms 0 hanging to 90 like wings (or one number for each, the left one first), bank tips the wings only. */
 export function body({ lean = 0, arms = 0, bank = 0, size = .2, x = A / 2, y = .86, hop = 0 } = {}) {
-  const k = Math.PI / 180, a = lean * k, up = [Math.sin(a), -Math.cos(a)], side = [Math.cos(a), Math.sin(a)], open = Math.min(1, arms / 90), hip = [x, y - hop * size], neck = add(hip, up, 1.5 * size), L = [], limb = (s, from, angle, n) => add(from, [s * Math.sin(angle * k), Math.cos(angle * k)], n * size);
-  for (const s of [-1, 1]) { const sh = add(neck, side, s * .5 * size), angle = arms + 5 - s * (lean * open + bank), el = limb(s, sh, angle, .8), wr = limb(s, el, angle + 9 * open, .76), hp = add(hip, side, s * .3 * size), kn = [hp[0] + s * .05 * size, hp[1] + 1.15 * size]; L.push({ ear: add(add(neck, up, .62 * size), side, s * .17 * size), sh, el, wr, hp, kn, an: [kn[0], kn[1] + 1.1 * size] }); }
+  const k = Math.PI / 180, a = lean * k, up = [Math.sin(a), -Math.cos(a)], side = [Math.cos(a), Math.sin(a)], hip = [x, y - hop * size], neck = add(hip, up, 1.5 * size), L = [], limb = (s, from, angle, n) => add(from, [s * Math.sin(angle * k), Math.cos(angle * k)], n * size);
+  for (const s of [-1, 1]) { const arm = Array.isArray(arms) ? arms[s > 0 ? 1 : 0] : arms, open = Math.min(1, arm / 90), sh = add(neck, side, s * .5 * size), angle = arm + 5 - s * (lean * open + bank), el = limb(s, sh, angle, .8), wr = limb(s, el, angle + 9 * open, .76), hp = add(hip, side, s * .3 * size), kn = [hp[0] + s * .05 * size, hp[1] + 1.15 * size]; L.push({ ear: add(add(neck, up, .62 * size), side, s * .17 * size), sh, el, wr, hp, kn, an: [kn[0], kn[1] + 1.1 * size] }); }
   const [l, r] = L; return raw([add(neck, up, .52 * size), ...['ear', 'sh', 'el', 'wr', 'hp', 'kn', 'an'].flatMap((n) => [l[n], r[n]])]);
 }
 /** roll in degrees to the right, open 0 fist to 1 flat hand. */
@@ -24,7 +24,8 @@ export function show(kind, time) {
 /** One move, again and again: a sign that can be read from across the room, and by children who cannot read yet. */
 export function sign(kind, move, time) {
   const beat = (period, from, to, soft = .3) => { const t = time % period; return ease(t, from, from + soft) * (1 - ease(t, to, to + soft)); }, side = { left: -1, right: 1 }[move];
-  const lean = side ? side * beat(2, .25, 1.35) : move === 'sway' ? beat(3.2, 1.8, 2.7) - beat(3.2, .2, 1.1) : move === 'fly' ? Math.sin(time * 1.9) * .4 : 0;
+  const show = { before: 0, after: 1 }[move]; if (show !== undefined && kind === 'body') { const arms = [4, 4]; arms[show] = 4 + 84 * beat(2.2, .3, 1.6); return body({ arms }); }       // one arm shows the way to the choice beside this one
+  const lean = show !== undefined ? (show * 2 - 1) * beat(2, .25, 1.35) : side ? side * beat(2, .25, 1.35) : move === 'sway' ? beat(3.2, 1.8, 2.7) - beat(3.2, .2, 1.1) : move === 'fly' ? Math.sin(time * 1.9) * .4 : 0;
   const open = move === 'open' ? beat(2.4, .35, 1.8) : move === 'flap' ? 1 - beat(1.5, .45, .75, .18) : move === 'dive' ? 1 - beat(2.8, .5, 1.6, .25) : move === 'fly' ? 1 : 0;
   return kind === 'body' ? body({ lean: lean * 19, arms: open * 88, bank: lean * open * 14 }) : hand({ roll: lean * 32, open });
 }

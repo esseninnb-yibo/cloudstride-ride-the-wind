@@ -32,9 +32,10 @@ class Body {
   }
 }
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const KIN = [{ small: .52, back: 9, out: -9, low: 6, phase: 1.7 }, { small: .66, back: 30, out: 7, low: -3, phase: 3.4 }];       // a young one close beside it, and a grown one farther away
 /** The cloud whale. It has swallowed the wind's colour, but it always gives travelers back. */
 export class Whale {
-  constructor(scene, low) { this.scene = scene; this.low = low; this.root = new T.Group(); this.at = new T.Vector3(); this.f = new T.Vector3(); this.distant = false; this.seen = null; this.side = -1; }
+  constructor(scene, low) { this.scene = scene; this.low = low; this.root = new T.Group(); this.at = new T.Vector3(); this.f = new T.Vector3(); this.distant = false; this.seen = null; this.side = -1; this.kin = 0; this.pod = []; }
   /** Its files come when the first page is already there. Without them the whale is the painting it was before. */
   get ready() {
     const at = file(this.low), scene = this.scene; return this.loading ||= (async () => { const paint = texture(at + '.webp'); try {
@@ -69,18 +70,22 @@ export class Whale {
   }
   /** In a flight it rises out of the clouds and swims along beside you: it sings, turns aside and dives. w.at: when that began, on the clock of the ride. */
   along(view, run, w) {
-    const t = run.time - w.at, b = this.body; if (t >= 8.8) { this.seen = null; b.root.visible = false; return; } const narrow = clamp((1.15 - view.camera.aspect) / .65), side = w.side, up = ease(t, 0, 2.6), sing = wrap(t, 2.0, 2.9, 4.6, 5.5), turn = ease(t, 5.3, 7.6), dive = ease(t, 6.4, 8.8), ahead = lerp(78, 46, ease(t, 0, 3.2)) + 46 * ease(t, 5.8, 8.8), at = view.route.at(view.s + ahead, this.p ||= {});
-    w.y += (run.y - w.y) * .04; view.route.place(view.s + ahead, side * (Math.min(32, this.room(view, ahead) * .68) + 8 * turn), w.y - 34 * (1 - up) + 9 + 2 * narrow + Math.sin(view.time * .9) * .9 + 5 * Math.sin(Math.PI * ease(t, 5.4, 7.4)) - 36 * dive, this.at);
-    b.stand(view, this.at, -at.yaw, { size: 3.7 - 1.2 * narrow, haze: .06 + .3 * ease(t, 6, 8.8), close: 1 - .55 * sing, yaw: -side * (136 - 30 * sing - 50 * (1 - up) + 26 * turn), pitch: -20 * wrap(t, .2, 1.2, 2, 3.2) - 7 * sing + 42 * dive, roll: side * (6 * Math.sin(view.time * .7) - 16 * Math.sin(Math.PI * turn)), arch: .1 + 1.1 * ease(t, 6.4, 8), bend: .2 * Math.sin(view.time * .5), a: ease(t, 0, .6) * (1 - ease(t, 8.3, 8.8)), sea: at.h + w.y - 13 + 6 * narrow, lively: 1.25 });
+    const t = run.time - w.at, kin = Math.min(KIN.length, this.kin); if (t >= 8.8 + .7 * kin) { this.seen = null; this.body.root.visible = false; for (const b of this.pod) b.root.visible = false; return; } w.y += (run.y - w.y) * .04; this.swim(view, w, this.body, t); for (let i = 0; i < kin; i++) this.swim(view, w, this.pod[i] ||= this.make(), t - .7 * (i + 1), KIN[i]);
+  }
+  /** One of them. small, back, out, low: how it differs from the first, for those of its family that have come home. */
+  swim(view, w, b, t, { small = 1, back = 0, out = 0, low = 0, phase = 0 } = {}) {
+    if (t <= 0 || t >= 8.8) { b.root.visible = false; return; } const narrow = clamp((1.15 - view.camera.aspect) / .65), side = w.side, up = ease(t, 0, 2.6), sing = wrap(t, 2.0, 2.9, 4.6, 5.5), turn = ease(t, 5.3, 7.6), dive = ease(t, 6.4, 8.8), ahead = lerp(78, 46, ease(t, 0, 3.2)) + 46 * ease(t, 5.8, 8.8), at = view.route.at(view.s + ahead, this.p ||= {});
+    view.route.place(view.s + ahead + back, side * (Math.min(32, this.room(view, ahead) * .68) + 8 * turn + out * (1 - .5 * narrow)), w.y - low - 34 * (1 - up) + 9 + 2 * narrow + Math.sin(view.time * .9) * .9 + 5 * Math.sin(Math.PI * ease(t, 5.4, 7.4)) - 36 * dive, this.at);
+    b.stand(view, this.at, -at.yaw, { size: (3.7 - 1.2 * narrow) * small, haze: .06 + .3 * ease(t, 6, 8.8) + back * .004, close: 1 - .55 * sing, yaw: -side * (136 - 30 * sing - 50 * (1 - up) + 26 * turn), pitch: -20 * wrap(t, .2, 1.2, 2, 3.2) - 7 * sing + 42 * dive, roll: side * (6 * Math.sin(view.time * .7) - 16 * Math.sin(Math.PI * turn)), arch: .1 + 1.1 * ease(t, 6.4, 8), bend: .2 * Math.sin(view.time * .5), a: ease(t, 0, .6) * (1 - ease(t, 8.3, 8.8)), sea: at.h + w.y - low - 13 + 6 * narrow, lively: 1.25, phase });
   }
   /** The same with the painting: far away, behind the path. */
   glimpse(view, w) { const t = w.t = Math.max(w.t, 7.6 * (1 - (w.s - END - view.s) / w.long)), f = this.flat; if (t < 7.6) return void f.far(view, { rise: ease(t, .1, 2), close: 1 - wrap(t, 1.2, 1.9, 4, 4.8), sink: ease(t, 5.4, 7.6), x: w.side * Math.min(32, this.room(view, 54) * .6) }); this.seen = null; f.distant = f.root.visible = false; }
   /** Every frame of a ride: it catches whoever falls. t: seconds since the fall began. */
   update(view, run, x) {
-    if (this.flat) return this.seen && run.phase === 'run' ? this.glimpse(view, this.seen) : (this.seen = null, this.flat.update(view, run, x)); if (!this.body || this.distant) return; const b = this.body, t = run.phase === 'lost' || (run.phase === 'over' && !run.result?.won && run.petals <= 0) ? run.timer : null; if (t === null) return this.seen ? (this.seen.sky ? this.along(view, run, this.seen) : this.sight(view, this.seen)) : void (b.root.visible = false); this.seen = null;
+    if (this.flat) return this.seen && run.phase === 'run' ? this.glimpse(view, this.seen) : (this.seen = null, this.flat.update(view, run, x)); if (!this.body || this.distant) return; const b = this.body, t = run.phase === 'lost' || (run.phase === 'over' && !run.result?.won && run.petals <= 0) ? run.timer : null; if (t !== null) for (const p of this.pod) p.root.visible = false; if (t === null) return this.seen ? (this.seen.sky ? this.along(view, run, this.seen) : this.sight(view, this.seen)) : void (b.root.visible = false); this.seen = null;
     const rise = ease(t, .15, .85), close = ease(t, .98, 1.2), sink = ease(t, 1.62, 2.35), gulp = Math.sin(Math.PI * ease(t, 1.2, 1.5)); if (rise <= 0 || sink >= 1) { b.root.visible = false; return; }
     view.route.place(run.lostAt + .8 + Math.max(0, run.lostV - 11) * .36, x, (run.sky ? -9.4 : -11) + 6.6 * rise - 6 * sink, this.at); b.stand(view, this.at, view.camera.quaternion, { close, a: clamp(rise * 2) * (1 - sink), pitch: lerp(-32, -8, close), haze: 0, order: 11 }); b.root.scale.set(1 + .05 * gulp, 1 - .07 * gulp, 1);
   }
   /** Nobody is there any more, wherever it was. */
-  leave() { this.distant = false; this.seen = null; if (this.flat) this.flat.distant = this.flat.root.visible = false; if (this.body) this.body.root.visible = false; if (this.twin) this.twin.root.visible = false; }
+  leave() { this.distant = false; this.seen = null; if (this.flat) this.flat.distant = this.flat.root.visible = false; if (this.body) this.body.root.visible = false; if (this.twin) this.twin.root.visible = false; for (const b of this.pod) b.root.visible = false; }
 }

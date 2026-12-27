@@ -20,6 +20,8 @@ export class Finish {
   link(scene, camera) {
     const r = this.renderer; r.setRenderTarget(this.targets.scene); for (const o of scene.children) if (o.visible) r.compile(o, camera, scene); r.setRenderTarget(this.targets.a); for (const m of [this.bright, this.blur]) { this.quad.material = m; r.compile(this.scene, this.camera); } r.setRenderTarget(null); this.quad.material = this.final; r.compile(this.scene, this.camera);
   }
+  /** The same for something that joins later. */
+  prepare(o, scene, camera) { const r = this.renderer; if (!this.targets.scene) return; r.setRenderTarget(this.targets.scene); r.compile(o, camera, scene); r.setRenderTarget(null); }
   pass(material, target) { this.quad.material = material; this.renderer.setRenderTarget(target); this.renderer.render(this.scene, this.camera); }
   render(scene, camera, look) {
     const t = this.targets, r = this.renderer; r.setRenderTarget(t.scene); r.render(scene, camera); const soft = (from, a, b, k) => { const u = this.blur.uniforms; u.uMap.value = from; u.uDir.value.set(k / a.width, 0); this.pass(this.blur, b); u.uMap.value = b.texture; u.uDir.value.set(0, k / a.height); this.pass(this.blur, a); };

@@ -3,14 +3,15 @@ import * as T from '../../vendor/three.module.js';
 export const G = {
   uTime: { value: 0 }, uFog: { value: new T.Color(0xe1e7d3) }, uFogRange: { value: new T.Vector2(38, 165) }, uColour: { value: 1 },
   uSun: { value: new T.Vector3(-.5, .74, .45).normalize() }, uLit: { value: new T.Color(0xfff6e2) }, uShade: { value: new T.Color(0x8d9fb4) },
-  uAccent: { value: new T.Color(0xf3cf7a) }, uPlayer: { value: new T.Vector3() }, uFlow: { value: 0 },
+  uAccent: { value: new T.Color(0xf3cf7a) }, uTide: { value: new T.Vector3() }, uPlayer: { value: new T.Vector3() }, uFlow: { value: 0 }, uStorm: { value: 0 },
 };
 export const PAINT = `
-uniform vec3 uFog,uLit,uShade,uAccent,uPlayer,uSun;uniform vec2 uFogRange;uniform float uColour,uTime,uFlow;
+uniform vec3 uFog,uLit,uShade,uAccent,uPlayer,uSun,uTide;uniform vec2 uFogRange;uniform float uColour,uTime,uFlow,uStorm;
 vec3 daylight(vec3 base,vec3 n,vec3 v){float h=dot(n,uSun)*.5+.5;float s=smoothstep(.34,.56,h)*.68+smoothstep(.70,.92,h)*.32;
  vec3 c=base*mix(uShade,uLit,s);return c+base*pow(1.-max(dot(n,v),0.),3.)*.22*uLit;}
 vec3 pale(vec3 c,float k){float l=dot(c,vec3(.3,.59,.11));vec3 wash=mix(uFog,vec3(1.),.30)*(.42+.62*l);return mix(c,wash,k);}
-vec3 air(vec3 c,vec3 world,float near){float d=distance(world.xz,uPlayer.xz);c=pale(c,(1.-uColour)*.72*smoothstep(near,near+34.,d));
+vec3 tide(vec3 c,float d){float q=(d-uTide.x)/(1.8+uTide.x*.09);float l=dot(c,vec3(.3,.59,.11));c=mix(c,(c*.72+l*.28)*vec3(.27,.27,.45)+vec3(.004,.003,.016),uStorm*(.30+.70*smoothstep(3.,30.,d)));return mix(c,(uAccent*(.68+.9*l)+.12*l)*(1.-.5*uStorm),min(.78,uTide.z*.7*exp(-q*q)));}
+vec3 air(vec3 c,vec3 world,float near){float d=distance(world.xz,uPlayer.xz);c=tide(pale(c,(1.-uColour)*.72*smoothstep(near,near+34.,d)),d);
  float f=smoothstep(uFogRange.x,uFogRange.y,d);f=max(f,smoothstep(-1.2,-9.,world.y-uPlayer.y)*.92);return mix(c,uFog,f);}`;
 export const NOISE = `float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -31,7 +32,7 @@ export function texture(url, { mip = true } = {}) {
   return textures.get(url);
 }
 export function canvasMap(w, h, draw, { repeat = false } = {}) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', { willReadFrequently: true }), w, h);      // kept in memory: a graphics card that starts anew has forgotten what was drawn on it
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping; return t;
 }
 export function dispose(root) {

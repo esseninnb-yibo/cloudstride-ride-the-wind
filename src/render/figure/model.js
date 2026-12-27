@@ -8,7 +8,7 @@ import { approach, clamp, lerp } from '../../core/math.js';
 const kept = new Map(), loader = new T.TextureLoader(), CROWN = .175;
 /** Resolves with the builder of a body. Without its files the traveler drawn by code steps in, and the next call tries again. */
 export function figure(id) {
-  if (!kept.has(id)) kept.set(id, read(id).then((file) => (t, config) => sculpt(t, config, file)).catch(() => { kept.delete(id); return import('./drawn.js').then((m) => m.build); })); return kept.get(id);
+  if (!kept.has(id)) kept.set(id, read(id).then((file) => Object.assign((t, config) => sculpt(t, config, file), { sculpted: true })).catch(() => { kept.delete(id); return import('./drawn.js').then((m) => m.build); })); return kept.get(id);
 }
 async function read(id) {
   const at = `./assets/figures/${id}`, [file, map] = await Promise.all([fetch(at + '.fig').then(dressed), loader.loadAsync(at + '.webp')]); map.colorSpace = T.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; return { ...file, map };

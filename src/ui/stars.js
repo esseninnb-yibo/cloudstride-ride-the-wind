@@ -20,13 +20,6 @@ export function read(pose) {
   const stars = Array.from({ length: COUNT[kind] }, (_, i) => { const s = pose.slice(1 + i * 4, 5 + i * 4); return s === '----' ? null : [at(s.slice(0, 2)), at(s.slice(2))]; }); return stars.every((q) => !q || Math.hypot(...q) < 1.5) ? { kind, stars, lines: LINES[kind].filter(([a, b]) => stars[a] && stars[b]) } : null;
 }
 export const isPose = (pose) => !!read(pose);
-/** The same stars without a night behind them, in one colour, for the open sky. light: a colour as a number. */
-export function starred(g, pose, x, y, R, light = 0xffe9a8) {
-  const c = read(pose); if (!c) return false; const k = R * .80, at = (i) => [x + c.stars[i][0] * k, y + c.stars[i][1] * k], ink = [light >> 16, (light >> 8) & 255, light & 255].join(','); g.lineCap = 'round';
-  for (const [wide, color] of [[.105, 'rgba(18,40,58,.42)'], [.058, `rgba(${ink},.95)`], [.020, 'rgba(255,255,255,.95)']]) { g.strokeStyle = color; g.lineWidth = R * wide; for (const [a, b] of c.lines) { g.beginPath(); g.moveTo(...at(a)); g.lineTo(...at(b)); g.stroke(); } }
-  c.stars.forEach((q, i) => { if (!q) return; const [sx, sy] = at(i), big = i === 0 || BRIGHT[c.kind].includes(i), s = R * (big ? .135 : .085), glow = g.createRadialGradient(sx, sy, 0, sx, sy, s * 1.5); glow.addColorStop(0, `rgba(${ink},.95)`); glow.addColorStop(.55, `rgba(${ink},.55)`); glow.addColorStop(1, `rgba(${ink},0)`); g.fillStyle = glow; g.beginPath(); g.arc(sx, sy, s * 1.5, 0, 7); g.fill(); g.fillStyle = '#fffef6'; g.beginPath(); g.arc(sx, sy, s * .5, 0, 7); g.fill(); });
-  return true;
-}
 /** Draws a round window into the night with the constellation in it. grow: 0 only the first star … 1 all of it. rim: the colour of its frame. */
 export function constellation(g, pose, x, y, R, { time = 0, grow = 1, rim = '#e9c77d' } = {}) {
   const c = read(pose); if (!c) return false; const random = rng(parseInt(pose.slice(1, 9).replaceAll('-', '0'), 36) % 99991), night = g.createRadialGradient(x, y - R * .2, R * .1, x, y, R); night.addColorStop(0, '#35617c'); night.addColorStop(.6, '#1d3f58'); night.addColorStop(1, '#12293d');

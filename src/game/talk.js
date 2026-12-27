@@ -5,7 +5,7 @@ import { JOURNEY } from './save.js';
 const STORY = 3, ADVICE = 2, REMARK = 1;
 const REST = 12, AGAIN = 19, PAUSE = 3.5;       // seconds between two remarks, on the first try of a stage and on later ones; and between a remark and whatever was said before
 /** What a traveler may say something about, and how often they do when it happens. Each of these comes at most once in a ride. */
-const CHANCE = { leap: .22, ring: 1, swoop: .3, surge: .6, perfect: .5, close: 1, save: 1, bump: .8, feather: .8 }, WORD = { swoop: 'dive', surge: 'wind' };
+const CHANCE = { leap: .22, ring: 1, swoop: .3, surge: .6, perfect: .5, close: 1, save: 1, bump: .8, feather: .8, storm: .85, lantern: .6, strike: .7 }, WORD = { swoop: 'dive', surge: 'wind' };
 const reading = (text) => Math.max(1.8, text.length * (language() === 'zh' ? .17 : .062));
 /**
  * Who says what, and when. One voice at a time: the story comes before advice, advice before a remark, and nobody remarks on anything while a hint asks for a move.
@@ -42,15 +42,17 @@ export class Talk {
   // --- on the way -----------------------------------------------------------------------
   /** Before the ride is built up: fetch what is said first. kind: s, f, w or p. body: 'body' or 'hand' for players in front of a camera. learning: advice is welcome. */
   prepare({ kind, id, who, body = null, learning = false, story = false }) {
-    this.hush(); const own = 'sf'.includes(kind), stage = own ? kind + id : kind, first = !this.told.has(stage), line = { s: `line-${id}`, f: `fly-${id}`, w: 'windway' }[kind], end = { s: `end-${id}`, f: `flown-${id}`, w: 'ended' }[kind]; this.told.add(stage);
+    this.hush(); const own = 'sf'.includes(kind), stage = own ? kind + id : kind, first = !this.told.has(stage), line = { s: `line-${id}`, f: `fly-${id}`, w: 'windway', r: 'relay' }[kind], end = { s: `end-${id}`, f: `flown-${id}`, w: 'ended' }[kind]; this.told.add(stage);
     this.ride = { kind, who, body, learning, first, spoke: -99, falls: 0, done: new Set(), line: line && 'narrator/' + line, end: end && 'narrator/' + end, whale: own ? `${who}/whale-${JOURNEY.findIndex((p) => p.kind === kind && p.id === id)}` : null };
     if (story) this.mouth.need('narrator/prologue', 'narrator/homeward'); else if (first && line) this.mouth.need(this.ride.line);
   }
   /** The ride begins. story: right after the whale took the colours. */
   begin(story = false) {
     const r = this.ride; r.spoke = this.t; if (story) this.say('narrator/homeward', { rank: STORY, wait: 6, gap: .25 }); else if (r.first && r.line) this.say(r.line, { rank: STORY, wait: 2.5, shown: r.kind === 'w' });
-    this.mouth.need(...['fall', 'back', 'low', 'won', 'perfect', 'close', 'save', 'bump', 'feather', 'wind', ...(r.kind === 's' ? ['leap'] : ['sky', 'ring', 'dive'])].map((w) => this.way(r.who, w)), r.whale && !this.told.has(r.whale) ? r.whale : null, r.end);
+    this.mouth.need(...['fall', 'back', 'low', 'won', 'perfect', 'close', 'save', 'bump', 'feather', 'wind', ...(r.kind === 's' ? ['leap'] : 'wr'.includes(r.kind) ? ['leap', 'ring', 'dive', 'storm', 'strike', 'lantern'] : ['sky', 'ring', 'dive'])].map((w) => this.way(r.who, w)), r.whale && !this.told.has(r.whale) ? r.whale : null, r.end);
   }
+  /** Somebody else has taken the light: from now on their traveler speaks. */
+  take(who) { const r = this.ride; if (!r) return; Object.assign(r, { who, spoke: this.t, done: new Set() }); this.mouth.need(...['taken', 'fall', 'back', 'low', 'close', 'bump', 'ring', 'dive', 'storm'].map((w) => this.way(who, w))); }
   named(id, body) { const g = GUIDE[id]; return !g ? null : Array.isArray(g) ? `narrator/${id}` : g[body] ? `narrator/${id}-${body}` : g.any ? `narrator/${id}-any` : null; }
   /** Advice of the narrator: once in a session, only while somebody is learning, and never for what they already do. */
   advise(id, run) { const r = this.ride, name = this.named(id, r.body); if (name && r.learning && !this.told.has(id) && !run.lessons?.[id] && this.say(name, { wait: id === 'lean' || id === 'sail' ? 3 : 1.2, gap: .2 })) this.told.add(id); }
@@ -67,9 +69,14 @@ export class Talk {
       case 'fall': r.falls++; if (this.now?.rank === REMARK) this.quiet(); if (r.falls % 2) this.remark('fall', { sure: true, wait: .5, gap: .05 }); break;       // every other time
       case 'caught': if (run.petals === 1 && !run.relaxed && !run.mercy && !r.done.has('low')) this.remark('low', { sure: true, wait: 1.4 }); else if (r.falls === 1 || r.falls % 2 === 0) this.remark('back', { sure: true, wait: 1.4 }); break;
       case 'mark': if (e.id === 'whale' && r.whale && !this.told.has(r.whale)) { this.told.add(r.whale); r.spoke = this.t; this.say(r.whale, { rank: STORY, wait: 3, after: 2.2, shown: true }); } break;
+      case 'bloom': if (e.wave === 2 && r.kind === 's' && r.first && !this.told.has('bloom')) { if (this.seen) this.told.add('bloom'); this.seen = true; this.remark('bloom', { sure: true, wait: 2.6, gap: .35 }); } break;       // the first two worlds that wake up
+      case 'fork': if (!e.storm) break; this.remark('storm', { sure: !this.told.has('storm'), wait: 2.6, gap: .3 }); this.told.add('storm'); break; case 'strike': if (!e.hit && Math.abs(e.x - run.x) < 2.2) this.remark('strike', { gap: .4, wait: 1 }); break; case 'taken': this.remark('taken', { sure: true, wait: 1.5 }); break;
+      case 'lantern': if (r.kind === 'w') this.remark('lantern', { sure: !this.told.has('lantern'), wait: 1.6, gap: .5 }); this.told.add('lantern'); break;
       case 'finish': this.remark('won', { sure: true, wait: 1.6 }); break;
     }
   }
+  /** Others of its family swim beside the whale: once in a session somebody notices. */
+  family() { const r = this.ride; if (!r || this.told.has('kin')) return; this.told.add('kin'); r.spoke = this.t; this.say(this.use(r.who, 'kin'), { rank: STORY, wait: 3, after: 3.4, shown: true }); }
   /** The page after a ride. body: somebody stands far away and wants to know how it goes on. */
   finished({ won, body = null }) {
     const r = this.ride, key = won || r.kind === 'w' ? r.end : 'narrator/gone'; if (key && (won || !this.told.has(key))) { this.told.add(key); this.say(key, { rank: STORY, wait: 2.5, gap: .4 }); } if (body && won && this.cheered++ < 2) this.say(`narrator/onward-${body}`, { wait: 12, gap: .7 });

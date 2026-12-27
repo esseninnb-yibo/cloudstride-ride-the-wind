@@ -25,7 +25,8 @@
 <body>
 <canvas id="stage" aria-label="Cloudstride"></canvas>
 <div id="ui"></div>
-<div id="boot"><img src="./assets/mark.svg" alt="" width="72" height="72"><p>Cloudstride</p><noscript>This game needs JavaScript.</noscript></div>
+<div id="boot"><i></i><img src="./assets/mark.svg" alt="" width="72" height="72"><p>Cloudstride</p><noscript>This game needs JavaScript.</noscript></div>
+<script>try { let n = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) n += e.encodedBodySize || 0; document.getElementById('boot')?.style.setProperty('--boot', Math.min(1, .1 + .9 * n / 1.7e6)); }).observe({ type: 'resource', buffered: true }); } catch { /* then without */ }</script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

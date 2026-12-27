@@ -2,6 +2,7 @@ import { clamp } from '../core/math.js';
 /**
  * Turns the points found in a camera picture into the two verbs of the game: lean and open.
  * One idea for both ways to play: tilt to lean, open up (arms or hand) to leap and glide, close to run.
+ * Between the rides, on every page with choices, two more signs: one arm shows the way to the next choice, both arms say yes.
  * Points arrive as [x, y, visibility] in 0..1 of an unmirrored picture; everything here is seen from the player: right is right.
  * Angles are in degrees, lengths in shoulder widths. Nothing here knows about cameras, screens or real time.
  */
@@ -14,6 +15,7 @@ export const FEEL = Object.freeze({
   press: .55, release: .34, ahead: .05,          // open enough to leap, closed enough to run; look this many seconds ahead, to make up for the camera's delay
   stroke: .42, quick: 2.2, least: .1, tire: .5,  // a wing beat: a clear stroke from the last turning point counts too, at this speed and from this height on. Arms that sink slowly are only tired
   settle: .6, lost: .3,                          // stand still this long to set the middle; forget you after this long
+  show: { comes: [.6, 50, 30], stays: [.35, 62, 15], near: .35, body: .25, hand: .14, yes: .45 },       // an arm that shows the way: stretched this far, the other one no higher than this and lower by so much (degrees), and at the same place (shoulder widths) for so many seconds; and how far open the lower of two arms has to be that say yes
 });
 
 /** Quiet while you hold still, quick when you move: the 1€ filter (Casiez, Roussel, Vogel, 2012). */
@@ -29,11 +31,12 @@ export function readBody(p) {
   const arm = (s, e, w, side) => {
     let up = Math.atan2((e[0] - s[0]) * side, e[1] - s[1]) * DEG; if (up < -90) up += 360;                                   // 0 hanging, 90 like a wing, 180 overhead
     const high = (s[1] - w[1]) / size, out = (w[0] - s[0]) * side / size;                                                     // hands up beside you count too, hands at your face do not
-    return { up, open: clamp(Math.max((up - 30) / 45, (high + .8) / .75 * clamp((out + .35) / .35)), -.5, 1.3) };             // 1 is wide open; the rest shows which way the arms are going
+    return { up, open: clamp(Math.max((up - 30) / 45, (high + .8) / .75 * clamp((out + .35) / .35)), -.5, 1.3), hand: [out, high],       // 1 is wide open; the rest shows which way the arms are going
+      aim: Math.max(clamp((out - .45) / .45) * clamp((high + 1.2) / .45), clamp((high - .75) / .3) * clamp((out + .35) / .3)) };        // 1 is stretched out to the side or held up high, as when you show somebody the way. Not a hand at your ear or on your hip, nor folded arms
   };
   const l = arm(shL, elL, wrL, -1), r = arm(shR, elR, wrR, 1), level = (l.up + r.up) / 2, wings = clamp((level - 50) / 25) * clamp((150 - level) / 25), lean = (line + spine) / 2, bank = (l.up - r.up) / 2 * .55 * wings;
   const steady = Math.min(hipL[2], hipR[2]) > .5, height = -(steady ? sh[1] * .5 + hip[1] * .5 : sh[1] * .6 + (earL[1] + earR[1]) * .2);
-  return { lean, bank, open: clamp((clamp(l.open) + clamp(r.open)) / 2), wing: (l.open + r.open) / 2, both: Math.min(l.open, r.open), height, size, steady, left: Math.max(l.up, l.open * 85), right: Math.max(r.up, r.open * 85) };
+  return { lean, bank, open: clamp((clamp(l.open) + clamp(r.open)) / 2), wing: (l.open + r.open) / 2, both: Math.min(l.open, r.open), height, size, steady, left: Math.max(l.up, l.open * 85), right: Math.max(r.up, r.open * 85), aim: [l.aim, r.aim], hands: [l.hand, r.hand] };
 }
 /** Hand points: 0 wrist, then four for the thumb and for each finger. */
 export function readHand(p) {
@@ -42,7 +45,18 @@ export function readHand(p) {
 }
 
 export class Reader {
-  constructor(kind) { this.kind = kind; this.feel = FEEL[kind]; this.zero = 0; this.settled = false; this.tilts = new Calm(3, .12); this.recent = []; this.time = 0; this.seenAt = -9; this.hopAt = -9; Object.assign(this, { seen: false, tilt: 0, lean: 0, open: 0, wing: 0, speed: 0, turn: 0, low: 0, wide: false, held: false, left: 0, right: 0, points: null }); }
+  constructor(kind) { this.kind = kind; this.feel = FEEL[kind]; this.zero = 0; this.settled = false; this.tilts = new Calm(3, .12); this.recent = []; this.time = 0; this.seenAt = -9; this.hopAt = -9; Object.assign(this, { seen: false, tilt: 0, lean: 0, open: 0, wing: 0, speed: 0, turn: 0, low: 0, wide: false, held: false, left: 0, right: 0, way: 0, shows: 0, from: null, since: 0, points: null }); }
+  /** The sign for yes, on every page: the hand open, or both arms, each of them well away from the body. */
+  get yes() { return this.wide && (this.kind === 'hand' || (!!this.points && this.now.both > FEEL.show.yes)); }
+  /** Nothing is meant: both arms hang, or the hand is held upright. */
+  get rest() { return this.seen && (this.kind === 'hand' ? Math.abs(this.lean) < .3 : this.left < 45 && this.right < 45); }
+  /** The sign for the next choice or the one before, way: -1, 0 or 1. One arm shows the way while the other one hangs or rests on your hip, or the hand is tilted. It counts when it has come to rest: an arm on its way to your head, or the first of two, is no sign. */
+  show(now, time) {
+    const S = FEEL.show, was = this.shows, body = this.kind === 'body', arm = (k, side) => { const [aim, most, less] = was === side ? S.stays : S.comes, own = k ? now.right : now.left, other = k ? now.left : now.right; return now.aim[k] > aim && other < most && own - other > less; }, side = Math.sign(this.lean);
+    const way = body ? (arm(1, 1) ? 1 : arm(0, -1) ? -1 : 0) : !this.wide && Math.abs(this.lean) > (was === side ? .3 : .55) ? side : 0, at = body && way ? now.hands[way > 0 ? 1 : 0] : null;
+    if (way !== was) { this.shows = way; this.way = 0; this.from = at; this.since = time; } else if (at && !this.way && apart(at, this.from) > S.near) { this.from = at; this.since = time; }
+    if (way && time - this.since >= S[this.kind]) this.way = way;
+  }
   /** Wings open or closed. Leap after leap nobody lowers the arms all the way: what counts is the stroke since they last turned, up or down. */
   beat({ wing, both }, dt) {
     this.speed += .6 * ((wing - this.wing) / dt - this.speed); this.wing = wing; const soon = wing + this.speed * FEEL.ahead, sink = FEEL.tire * dt;
@@ -53,7 +67,7 @@ export class Reader {
   meet() { this.meeting = true; this.settled = false; this.recent = []; }
   met() { this.meeting = false; }
   /** Nobody is there, or no pictures arrive any more. */
-  lose() { this.points = null; this.seen = this.wide = this.held = false; this.lean = 0; this.recent = []; }
+  lose() { this.points = null; this.seen = this.wide = this.held = false; this.lean = 0; this.way = this.shows = 0; this.recent = []; }
   /** points: what the camera found, or null. time in seconds. aspect: picture width / height. */
   read(points, time, aspect = 4 / 3) {
     const dt = clamp(time - this.time, .004, .2), gone = time - this.seenAt; this.time = time;
@@ -66,7 +80,7 @@ export class Reader {
     if (!this.settled || this.meeting) { const [long, still] = this.settled ? [.75, 2] : [FEEL.settle, 5], last = r.filter((q) => q.time > time - long), all = last.map((q) => q.lean), mean = all.reduce((a, b) => a + b, 0) / all.length; if (r[0].time < time - long && last.every((q) => q.open < .45) && Math.max(...all) - Math.min(...all) < still && Math.abs(mean) < this.feel.zero) { this.zero = mean; this.settled = true; } }
     else if (!this.wide && Math.abs(now.lean - this.zero) < this.feel.dead * 2) this.zero += (now.lean - this.zero) * dt / 15;
     // Lean with the body, bank with the arms, or both: the clearer one counts.
-    const body = now.lean - this.zero, bank = now.bank, both = body * bank > 0 ? Math.sign(body) * Math.max(Math.abs(body), Math.abs(bank)) : body + bank; this.tilt = this.tilts.next(both, dt, FEEL.ahead); const t = Math.abs(this.tilt); this.lean = Math.sign(this.tilt) * clamp((t - this.feel.dead) / (this.feel.full - this.feel.dead));
+    const body = now.lean - this.zero, bank = now.bank, both = body * bank > 0 ? Math.sign(body) * Math.max(Math.abs(body), Math.abs(bank)) : body + bank; this.tilt = this.tilts.next(both, dt, FEEL.ahead); const t = Math.abs(this.tilt); this.lean = Math.sign(this.tilt) * clamp((t - this.feel.dead) / (this.feel.full - this.feel.dead)); this.show(now, time);
     // A real hop leaps too: shoulders and hips rise together, quickly. Measured against your usual width, which does not tremble like that of a single picture.
     if (this.kind === 'body' && time - this.hopAt > .55) { const usual = r.reduce((n, q) => n + q.size, 0) / r.length, low = r.filter((q) => q.time > time - .22 && q.steady === now.steady).reduce((a, q) => (q.height < a.height ? q : a), now), rise = (now.height - low.height) / usual; if (rise > .2 && rise / Math.max(time - low.time, .03) > 1.5) this.hopAt = time; }
     this.held = this.wide || time - this.hopAt < .2; return this;

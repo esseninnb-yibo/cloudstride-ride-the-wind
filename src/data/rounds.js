@@ -1,7 +1,7 @@
 // Six short rides for two to four people who take turns, one through each world. Forty seconds each: a few steps on the path that show the idea, then into the sky.
 import { Course } from '../core/course.js';
 
-const round = (o, build) => () => { const c = build(new Course({ lead: 14, bloom: .6, ...o })); c.turns = true; return c; };
+const round = (o, build) => () => { const c = build(new Course({ lead: 14, ...o })); c.turns = true; return c; };
 const ROUNDS = [
   // 1. Everything a guest needs: lean, leap, glide, then wings, rings and the dive.
   round({ seed: 211, speed: 9.8, width: 3.9, world: 0, kerb: 1 }, (c) => c

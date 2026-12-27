@@ -18,10 +18,13 @@ function capePaint(config) {
   });
   const mask = canvasMap(S / 2, S / 2, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.scale(.5, .5); line(g, true); }); return { map, mask };
 }
+const VERTEX = 'uniform float uNear;varying vec2 vUv;varying vec3 vN,vWorld,vView;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;vView=normalize(cameraPosition-w.xyz);vec4 p=viewMatrix*w;p.xyz*=1.-uNear*smoothstep(.1,.7,dot(vView,normalize(mat3(modelMatrix)*vec3(0.,0.,1.))))/length(p.xyz);gl_Position=projectionMatrix*p;}';
+/** The same cloth without paint. */
+export const bareCape = () => painted({ uniforms: { uNear: { value: 0 } }, side: T.DoubleSide, vertexShader: VERTEX, fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' });
 export function capeMaterial(config) {
   const { map, mask } = capePaint(config); const m = painted({
     uniforms: { uMap: { value: map }, uMask: { value: mask }, uLining: { value: new T.Color(config.lining) }, uTrim: { value: new T.Color(config.trim) }, uNear: { value: 0 } }, side: T.DoubleSide,
-    vertexShader: 'uniform float uNear;varying vec2 vUv;varying vec3 vN,vWorld,vView;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;vView=normalize(cameraPosition-w.xyz);vec4 p=viewMatrix*w;p.xyz*=1.-uNear*smoothstep(.1,.7,dot(vView,normalize(mat3(modelMatrix)*vec3(0.,0.,1.))))/length(p.xyz);gl_Position=projectionMatrix*p;}',
+    vertexShader: VERTEX,
     fragmentShader: `uniform sampler2D uMap,uMask;uniform vec3 uLining,uTrim;varying vec2 vUv;varying vec3 vN,vWorld,vView;${PAINT}${NOISE}
     void main(){vec3 n=normalize(vN);bool outside=dot(n,vView)>0.;if(!outside)n=-n;bool cloth=gl_FrontFacing;vec3 c=texture2D(uMap,vUv).rgb;vec3 base=mix(uLining,c,cloth?1.:0.);vec3 col=daylight(base,n,vView);float through=pow(max(0.,dot(-vView,uSun)),2.)*.3;col+=base*through;
     float line=texture2D(uMask,vUv).r*(cloth?1.:.25);float run=.75+.25*sin(uTime*5.-vUv.y*16.);col+=uTrim*line*(.10+1.15*uFlow*uFlow*run);gl_FragColor=vec4(col,1.);${OUT}}`,

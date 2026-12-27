@@ -21,6 +21,12 @@ export const TALK = {
     feather: [['A golden feather. Keep it safe.', '金羽。收好它。']],
     low: [['One petal left. Careful now.', '只剩一片花瓣了，小心。']],
     won: [['We made it.', '我们到了。'], ['Look at that light.', '看那束光。']],
+    bloom: [['Look. The colour is coming back.', '看，颜色回来了。'], ['Every light helps. Keep going.', '每一点光都有用。继续。']],
+    lantern: [['One more light.', '又亮了一盏。'], ['That should help somebody find their way.', '这下，迷路的就能找到方向了。']],
+    storm: [['Storm it is. Stay close.', '那就闯风暴。跟紧了。'], ['I like a bit of weather.', '有点风雨，挺好。']],
+    strike: [['Felt that one in my teeth.', '震得我牙都麻了。']],
+    taken: [['I\'ve got it. Let\'s go.', '接到了。走吧。']],
+    kin: [['Look. It isn\'t alone any more.', '看，它不再孤单了。']],
   },
   // gentle, full of wonder, hears what others miss
   lyra: {
@@ -39,6 +45,12 @@ export const TALK = {
     feather: [['A golden feather. It\'s still warm.', '金羽，还是暖的。']],
     low: [['Only one petal. Gently, gently.', '只剩一片花瓣了。轻一点，轻一点。']],
     won: [['It\'s lit. We did it.', '亮了。我们做到了。'], ['Look. The colours are coming home.', '你看，颜色都回来了。']],
+    bloom: [['The sky remembers. Look!', '天空想起来了。你看！'], ['It\'s waking up. Can you see it?', '它醒过来了。看见了吗？']],
+    lantern: [['It\'s awake. Hear it humming?', '它醒了。听见它在哼歌吗？'], ['Somewhere, somebody sees this light.', '在很远的地方，有谁看见了这盏灯。']],
+    storm: [['The sky is angry. Stay with me.', '天空生气了。别离开我。'], ['Even storms get tired. Come on.', '风暴也会累的。走吧。']],
+    strike: [['Oh! So loud!', '啊！好响！']],
+    taken: [['It\'s so warm. I\'ll keep it safe.', '好暖。我会护好它的。']],
+    kin: [['They found each other. Listen!', '它们找到彼此了。你听！']],
   },
   // bold, quick, laughs at everything
   faye: {
@@ -57,6 +69,12 @@ export const TALK = {
     feather: [['Shiny! Mine!', '亮闪闪的！归我啦！']],
     low: [['Only one petal? One is plenty!', '只剩一片？一片就够了！']],
     won: [['Yes! Yes! Yes!', '耶！耶！耶！'], ['First place! Wait, who else was flying?', '第一名！等等，还有别人在飞吗？']],
+    bloom: [['Ha! It works! Look at that!', '哈！真的有用！快看！'], ['More! Give it more light!', '再来！多给它一点光！']],
+    lantern: [['Boom! Lit!', '嘭！亮了！'], ['Next one! Where\'s the next one?', '下一盏！下一盏在哪儿？']],
+    storm: [['Yes! The scary one!', '好耶！吓人的那个！'], ['Come on, thunder! Is that all you\'ve got?', '来呀，打雷呀！就这点本事？']],
+    strike: [['Ha! Missed!', '哈！没打中！']],
+    taken: [['My turn! My turn!', '到我啦！到我啦！']],
+    kin: [['A whole family! Hello, all of you!', '一大家子！你们好呀！']],
   },
 };
 
@@ -102,7 +120,10 @@ export const GUIDE = {
   begin: { body: ['Open your arms, and we begin.', '张开双臂，我们就出发。'], hand: ['Open your hand, and we begin.', '张开手，我们就出发。'] }, onward: { body: ['Open your arms, and we fly on.', '张开双臂，我们继续飞。'], hand: ['Open your hand, and we fly on.', '张开手，我们继续飞。'] }, lost: ['I can\'t see you. Come back into the picture.', '我看不到你了。回到画面里来。'],
   // two to four people taking turns
   ask: ['How many are you?', '几个人一起玩？'], first: [['Gold flies first.', '金色先飞。'], ['Blue flies first.', '蓝色先飞。'], ['Red flies first.', '红色先飞。'], ['Violet flies first.', '紫色先飞。']], turn: [['Gold, your turn!', '金色，到你了！'], ['Blue, your turn!', '蓝色，到你了！'], ['Red, your turn!', '红色，到你了！'], ['Violet, your turn!', '紫色，到你了！']],
-  wins: [['Gold wins!', '金色赢了！'], ['Blue wins!', '蓝色赢了！'], ['Red wins!', '红色赢了！'], ['Violet wins!', '紫色赢了！']], tie: ['It\'s a tie!', '打成平手！'],
+  wins: [['Gold wins!', '金色赢了！'], ['Blue wins!', '蓝色赢了！'], ['Red wins!', '红色赢了！'], ['Violet wins!', '紫色赢了！']], tie: ['It\'s a tie!', '打成平手！'], how: ['One light for all of you, or a race?', '一起带一盏灯，还是比一比？'],
+  // the endless way, alone or with one light for all of you
+  relay: ['One light, and all of you carry it.', '一盏灯，大家轮流带。'], lamp: ['Carry your light to the old beacon, and wake it.', '把光带到前面的风塔，点亮它。'], fork: ['Choose a ring. A storm lights two lanterns.', '选一个光环。风暴能点两盏灯。'], bolt: ['Lightning! Stay out of the glowing circles.', '要打雷了！绕开发亮的圆圈。'],
+  homes: ['A lost whale has seen your lights. It\'s coming home.', '一头迷路的云鲸看见了你的灯。它回家了。'], together: ['Look how far one small light can go, when you carry it together.', '看，一盏小小的灯，大家一起带，能走这么远。'],
 };
 
 /** Every recording by its name, 'aerin/leap-0' or 'narrator/line-3', with its words. */

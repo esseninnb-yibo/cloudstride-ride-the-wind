@@ -1,6 +1,6 @@
 import * as T from '../../../vendor/three.module.js';
 import { Cape } from './soft.js';
-import { capeMaterial } from './cloak.js';
+import { bareCape, capeMaterial } from './cloak.js';
 import { approach, clamp } from '../../core/math.js';
 import { CLOAKS } from '../../data/cloaks.js';
 
@@ -12,12 +12,12 @@ export const TRAVELERS = [
 // One step of a run, from the moment the foot lands: thigh, knee and ankle in degrees. The foot is down for the first fifth.
 const STEP = [[0, 28, 18, 4], [.06, 14, 32, 14], [.12, -2, 30, 10], [.18, -20, 16, -22], [.27, -27, 38, -28], [.38, -15, 82, -18], [.50, 14, 108, -6], [.62, 44, 100, 2], [.74, 58, 74, 6], [.86, 50, 36, 6], [.95, 36, 18, 5], [1, 28, 18, 4]], N = 64, WALK = [1, 2, 3].map((c) => { let a = Float32Array.from({ length: N }, (_, i) => { const t = i / N, n = STEP.findIndex((r) => r[0] > t), [x, y] = [STEP[n - 1], STEP[n]]; return (x[c] + (y[c] - x[c]) * (t - x[0]) / (y[0] - x[0])) / 57.3; }); for (let r = 0; r < 3; r++) a = a.map((v, i) => v * .5 + (a[(i + 1) % N] + a[(i + N - 1) % N]) * .25); return a; });
 const stepAt = (c, t) => { const u = (t - Math.floor(t)) * N, i = Math.floor(u) % N, a = WALK[c]; return a[i] + (a[(i + 1) % N] - a[i]) * (u - Math.floor(u)); };
-/** One traveler: the poses, the cloak and the air around them. `build` makes the body: ./model.js the sculpted one, ./drawn.js the one drawn by code. */
+/** One traveler: the poses, the cloak and the air around them. `build` makes the body: ./model.js the sculpted one, ./drawn.js the one drawn by code. bare: without paint on the cloak, for ./spirit.js. */
 export class Traveler {
-  constructor(id, cloak, build) {
+  constructor(id, cloak, build, { bare = false } = {}) {
     const own = TRAVELERS.find((c) => c.id === id) || TRAVELERS[0], woven = cloak?.cloth ? cloak : CLOAKS[cloak]; this.cloak = cloak; const config = this.config = cloak && woven ? { ...own, cloth: woven.cloth, lining: woven.lining, trim: woven.trim, dyed: true } : { ...own }, root = this.root = new T.Group(), body = this.body = new T.Group(); root.add(body);
     this.thigh = .41; this.shin = .51; this.made = build(this, config);          // sets head, skull, legs, knees, ankles, arms, elbows, wrists and hair
-    this.cape = new Cape(capeMaterial(config), this.made.cape); root.add(this.cape.mesh); if (this.hair) root.add(this.hair.mesh);
+    this.cape = new Cape(bare ? bareCape() : capeMaterial(config), this.made.cape); root.add(this.cape.mesh); if (this.hair) root.add(this.hair.mesh);
     this.w = { run: 1, idle: 0, leap: 0, fall: 0, glide: 0, soar: 0, dive: 0, ride: 0, hit: 0, cheer: 0, tumble: 0, follow: 0 }; this.you = { left: 0, right: 0, open: 0 }; this.pose = new Float32Array(23); this.tmp = new Float32Array(23); this.air = new T.Vector3(); this.phase = 0; this.squash = 0; this.hands = [new T.Vector3(), new T.Vector3()]; this.m = new T.Matrix4(); this.h = new T.Matrix4(); this.inv = new T.Matrix4();
   }
   // Pose slots: 0 pitch 1 yaw 2 height 3-5 head | per leg: swing, spread, knee, ankle (6-9, 10-13) | per arm: swing, spread, elbow (14-16, 17-19) | 20-21 arm twist | 22 back
@@ -56,5 +56,5 @@ export class Traveler {
     this.cape.soft.passes = st.light ? 2 : 3; if (this.hair) this.hair.soft.passes = st.light ? 1 : 3;
     this.cape.update(dt, st.time, this.m, this.air, Math.max(wide, (W.follow + free * .7) * this.you.open), this.hands, inv); this.hair?.update(dt, st.time, this.h, this.air, wide, this.m);
   }
-  dispose() { this.cape.mesh.material.userData.dispose(); this.cape.mesh.material.dispose(); this.cape.geometry.dispose(); this.hair?.geometry.dispose(); this.hair?.mesh.material.dispose(); this.root.remove(this.cape.mesh); if (this.hair) this.root.remove(this.hair.mesh); this.made.dispose(); this.root.removeFromParent(); }
+  dispose() { const free = (m) => { m.userData.dispose?.(); if (!m.userData.shared) m.dispose(); }; free(this.cape.mesh.material); this.cape.geometry.dispose(); if (this.hair) { this.hair.geometry.dispose(); free(this.hair.mesh.material); } this.root.remove(this.cape.mesh); if (this.hair) this.root.remove(this.hair.mesh); this.made.dispose(); this.root.removeFromParent(); }
 }

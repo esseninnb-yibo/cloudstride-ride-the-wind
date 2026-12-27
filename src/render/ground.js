@@ -96,7 +96,7 @@ export class Ground {
   reset(course, route) { this.course = course; this.route = route; for (const it of this.items) dispose(it.root); this.items = []; this.next = 0; }
   /** Build what comes into sight, drop what is long past. */
   update(run, s, ahead = 175) {
-    const list = this.course.floors; let built = 0;
+    const list = this.course.floors; let built = 0; while (this.next < list.length && list[this.next].b < s - 70) this.next++;       // a ride may begin in the middle of a way
     while (this.next < list.length && list[this.next].a < s + ahead && built < (this.items.length ? 1 : 99)) { this.items.push(this.build(list[this.next++])); built++; }
     if (this.items.length > 1 && this.items[0].floor.b < s - 70 && run.phase === 'run') dispose(this.items.shift().root);
     for (const it of this.items) if (it.floor.sway || it.floor.tilt) { it.uniforms.uShift.value = run.shift(it.floor); it.uniforms.uTilt.value = run.slope(it.floor); }

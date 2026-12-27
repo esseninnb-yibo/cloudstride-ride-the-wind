@@ -9,10 +9,13 @@ export const TRAVELER = Object.freeze({
   lyra: { lean: .96, wind: .84, glide: .80, leap: 1 },
   faye: { lean: 1.16, wind: 1.04, glide: 1.04, leap: 1.05 },
 });
-export const POINTS = Object.freeze({ mote: 10, feather: 500, ride: 120, perfect: 100, close: 60, gate: 150, save: 80, petal: 250, surge: 150, ring: 120, swoop: 60 });
+export const POINTS = Object.freeze({ mote: 10, feather: 500, ride: 120, perfect: 100, close: 60, gate: 150, save: 80, petal: 250, surge: 150, ring: 120, swoop: 60, lantern: 500 });
 export const TEETER = .62;              // seconds to lean back in from the edge
 /** In front of a camera the wind helps you home: much on the first stage, little on the last ones, a bit more after each fall. On the endless path it never grows: a record is a record. When several people take turns, everybody gets the same. */
 export const HELP = Object.freeze({ stage: [.75, .45, .35, .3, .25, .2], fall: .15, endless: .35, turns: .6 }), helping = (course, falls) => (course.endless ? HELP.endless : course.turns ? HELP.turns : clamp(HELP.stage[course.world] + HELP.fall * falls));
+/** The colours come back in waves, one at each of these shares of the light. Between two waves they only seep in. */
+export const WAVES = Object.freeze([.05, .15, .28, .44, .62, .82]);
+const LAST = .77, SEEP = .3, SPELL = 2.4;       // after the last wave the rim of the sky is still pale: that is for the arrival. And between two waves there are at least so many seconds
 const HOME = { room: .3, far: 1.7, pull: 26 };       // metres inside the edge that feel safe, metres beside it that can still be saved, strength of the helping wind
 
 /**
@@ -24,24 +27,33 @@ export class Run {
    * For controls that need longer to arrive (a camera): patience is how many seconds the path holds you beyond its edge; with it, open wings at the edge are enough to take off.
    * grace, 0 to 1, is how much the wind helps you home: a soft kerb, a longer moment on tiptoe, and a hand under your cloak when you come down just beside the path.
    * mercy: the ride never ends before the beacon. A fall costs a petal while there is one, and the whale sets you down behind the place where you fell. For players who take turns: nobody is out, nobody is stuck.
+   * relay: on the endless way you come to rest at every lantern, and somebody else takes the light from there (takeOver).
    */
-  constructor(course, { traveler = 'aerin', petals = PETALS, relaxed = false, lessons = null, patience = 0, grace = 0, mercy = false } = {}) {
+  constructor(course, { traveler = 'aerin', petals = PETALS, relaxed = false, lessons = null, patience = 0, grace = 0, mercy = false, relay = false } = {}) {
     this.course = course; this.traits = TRAVELER[traveler] || TRAVELER.aerin; this.travelerId = traveler;
     this.relaxed = relaxed; this.pace = relaxed ? .84 : 1; this.kerb = relaxed ? 1.4 : course.kerb;
     this.patience = patience; this.grace = grace; this.mercy = mercy; this.steps = 0; this.time = 0; this.carry = 0; this.phase = 'run'; this.timer = 0; this.events = [];
-    this.s = 0; this.v = course.speedAt(0) * .55; this.x = 0; this.vx = 0; this.y = 0; this.vy = 0;
+    const from = course.start || { s: 0, x: 0 }; this.s = from.s; this.v = course.speedAt(from.s) * .55; this.x = from.x; this.vx = 0; this.y = 0; this.vy = 0;
     this.lean = 0; this.leanV = 0; this.grounded = true; this.air = 0; this.gliding = false; this.edgeFall = false; this.sailing = false;
     this.sinceFloor = 0; this.leapWish = 0; this.leapHeld = false; this.leapt = false; this.windForce = 0; this.zone = null; this.floor = null;
     this.ride = 0; this.rideScore = 0; this.rideTime = 0; this.surge = 0; this.inDraft = false; this.teeter = 0; this.teeterSide = 0; this.saveRest = 0; this.stagger = 0; this.guard = 0;
-    this.flow = 0; this.idle = 0; this.score = 0; this.light = 0; this.regionLight = 0; this.regrow = 0; this.regrown = 0; this.petals = petals; this.maxPetals = petals;
+    this.flow = 0; this.idle = 0; this.score = 0; this.light = 0; this.regionLight = 0; this.wave = 0; this.waved = -SPELL; this.regrow = 0; this.regrown = 0; this.petals = petals; this.maxPetals = petals;
     this.feathers = []; this.falls = 0; this.bumps = 0; this.perfects = 0; this.rides = 0; this.ridden = 0; this.closeCalls = 0; this.bestMult = 1; this.chain = 0; this.bestChain = 0; this.chainTimer = 0;
     this.cursor = { mote: 0, prompt: 0, mark: 0, floor: 0 }; this.passed = new Set();
     this.sky = null; this.base = 0; this.fold = 0; this.breath = 1; this.hoops = 0; this.row = 0; this.aloft = 0; this.longest = 0;       // open sky: seconds with closed wings, breath for the next beat, rings, seconds in the air
     this.lessons = lessons; this.slow = 1; this.lesson = null; this.lifted = false; this.glided = 0; this.result = null;
+    this.relay = relay; this.lanterns = 0; this.strung = []; this.storm = false; this.storms = 0; this.home = false; this.leaps = 0;       // the endless way: lanterns lit, what each of them was worth, whether a storm blows, storms chosen, whether the lantern of this world burns
+    if (course.start) { for (const l of course.lanterns) if (l.s < this.s) this.passed.add(l); this.home = true; for (const k of ['prompt', 'mark']) while (course[k + 's'][this.cursor[k]]?.s < this.s) this.cursor[k]++; }       // whoever sets out from a lantern has its light, and all that lies behind it has been
   }
   get multiplier() { return 1 + Math.min(4, Math.floor(this.flow * 5 + 1e-9)); }
   get progress() { return this.course.endless ? 0 : clamp(this.s / this.course.length); }
   get restored() { return this.course.endless ? clamp(this.regionLight / 95) : clamp(this.light / (this.course.maxLight * .92)); }
+  /** How much of the sky has its colours back, 0 to 1. Whoever reaches the beacon gives back all of them. */
+  get colour() {
+    if (this.phase === 'finish' || this.result?.won || this.home || (this.phase === 'over' && this.lanterns)) return 1; const n = this.wave, a = WAVES[n - 1] || 0, b = WAVES[n] || 1; return lerp(this.dye(n), n < WAVES.length ? this.dye(n + 1) : LAST + .05, clamp((this.restored - a) / (b - a)) * SEEP);
+  }
+  /** The colour after so many waves. In a pale world the first one has to show at once what the light is for. */
+  dye(waves) { const dawn = this.course.dawn; return lerp(dawn, LAST, (waves / WAVES.length) ** (.4 + .7 * dawn)); }
   /** On the endless path every new petal takes more light than the last. */
   get petalCost() { return PETAL_EVERY + (this.course.endless ? 60 + 150 * this.regrown : 0); }
   get reach() { return .72 + .5 * this.flow + (this.surge > 0 ? .4 : 0); }
@@ -81,6 +93,7 @@ export class Run {
     if (this.phase === 'run') this.move(clamp(input.lean || 0, -1, 1), held, pressed, dt);
     else if (this.phase === 'lost') this.fallStep(dt);
     else if (this.phase === 'finish') this.finishStep(dt);
+    else if (this.phase === 'rest') this.restStep(dt);
   }
 
   move(steer, held, pressed, dt) {
@@ -203,7 +216,7 @@ export class Run {
   }
   leap() {
     this.vy = MOVE.leap * this.traits.leap; this.grounded = false; this.leapWish = 0; this.air = 0; this.leapt = true; this.teeter = 0; this.sinceFloor = 0;
-    this.gliding = false; this.emit('leap'); if (this.lessons && !this.lifted) this.lessons.leap = true; this.lifted = false;
+    this.gliding = false; this.leaps++; this.emit('leap'); if (this.lessons && !this.lifted) this.lessons.leap = true; this.lifted = false;
   }
   land() {
     const speed = -this.vy, long = this.air; this.y = 0; this.vy = 0; this.grounded = true; this.gliding = false; this.sinceFloor = 0; this.inDraft = this.sailing = false;
@@ -238,7 +251,7 @@ export class Run {
       const m = c.motes[i]; if (m.s > look) break; if (this.passed.has(m)) continue;
       if (Math.hypot(m.x - this.x, (m.y - y) * .78, Math.max(0, this.s - m.s) * .8) < r) {
         this.passed.add(m); this.light++; this.regionLight++; this.chain++; this.bestChain = Math.max(this.bestChain, this.chain); this.chainTimer = 1.3; this.gain(.011);
-        this.score += POINTS.mote * this.multiplier; this.emit('mote', { x: m.x, y: m.y, s: m.s, chain: this.chain });
+        this.score += POINTS.mote * this.multiplier; this.emit('mote', { x: m.x, y: m.y, s: m.s, chain: this.chain }); if (this.wave < WAVES.length && this.restored >= WAVES[this.wave] && this.time >= this.waved + SPELL) { this.waved = this.time; this.emit('bloom', { wave: ++this.wave }); }
         if (this.petals < this.maxPetals && ++this.regrow >= this.petalCost) { this.regrow = 0; this.regrown++; this.petals++; this.emit('petal', { petals: this.petals }); }
       }
     }
@@ -248,7 +261,7 @@ export class Run {
     }
   }
   encounter(before) {
-    const c = this.course;
+    const c = this.course; if (c.endless) this.onward(c); if (this.phase !== 'run') return;
     for (const g of c.gates) {
       if (g.s > this.s) break; if (g.s <= before || this.passed.has(g)) continue; this.passed.add(g);
       const off = Math.abs(this.x - g.x);
@@ -267,10 +280,30 @@ export class Run {
       if (o.type === 'branch') free = this.y > 2.3 ? this.y - 2.3 : -(o.side * (this.x - o.x) + .04);
       else if (o.type === 'bird') { const up = Math.abs(this.y - (o.y || 0)); free = up > 1.3 ? up - 1.3 : Math.abs(this.x - x) - .55; }
       else if (o.type === 'rock') free = Math.max(Math.abs(this.x - x) - o.half - .3, Math.abs(this.y + CHEST - o.y) - o.tall - .3) * .5;
+      else if (o.type === 'bolt') free = Math.abs(this.x - x) - .9;
       else free = this.y > 1 ? this.y - 1 : Math.abs(this.x - x) - .60;
-      if (free < 0) this.bump(o.type === 'branch' ? -o.side : Math.sign(this.x - x) || (this.x > 0 ? -1 : 1), o.type);
+      if (o.type === 'bolt') this.emit('strike', { s: o.s, x: o.x, id: o.id, hit: free < 0, side: Math.sign(o.x - this.x) || 1 }); if (free < 0) this.bump(o.type === 'branch' ? -o.side : Math.sign(this.x - x) || (this.x > 0 ? -1 : 1), o.type);
       else if (free < .5) { this.closeCalls++; this.gain(.05); this.points(POINTS.close, 'close'); }
     }
+  }
+  /** The endless way: the two rings between which you choose, and the lanterns that you light. */
+  onward(c) {
+    const f = c.fork; if (f && this.s >= f.s) {
+      const storm = (this.x < f.x ? -1 : 1) === f.storm; c.choose(storm); this.storm = storm; if (storm) this.storms++; this.v += 1.6; this.vy = Math.max(this.vy, 2.4); this.gain(.09); this.emit('fork', { storm, side: storm ? f.storm : -f.storm, id: f.id, s: f.s, x: this.x, y: f.y });
+    }
+    for (const l of c.lanterns) {
+      if (l.s > this.s) break; if (this.passed.has(l) || !l.worth) continue; this.passed.add(l); this.lanterns += l.worth; this.strung.push(l.worth); this.home = true; const calm = !this.storm; this.storm = false; this.points(POINTS.lantern * l.worth, 'lantern', { worth: l.worth, count: this.lanterns, s: l.s, x: l.x, id: l.id });
+      if (calm && this.petals < this.maxPetals) { this.petals++; this.regrow = 0; this.emit('petal', { petals: this.petals }); } if (this.relay) { this.phase = 'rest'; this.timer = 0; this.surge = 0; this.stop = l; this.brake = Math.max(2.4, this.v / 4); }
+    }
+  }
+  /** The light has arrived: you slow down under the lantern and wait for whoever carries it on. */
+  restStep(dt) {
+    this.v = approach(this.v, 0, this.brake, dt); this.s += this.v * dt; this.x = approach(this.x, this.stop.x, 2.4, dt); this.vx = 0; this.lean = approach(this.lean, 0, 6, dt); this.ride = approach(this.ride, 0, 3, dt); this.windForce = 0; this.zone = null; this.flow = approach(this.flow, 0, 1.2, dt);
+    if (this.y > 0) { this.vy = Math.max(this.vy - this.course.g * dt, -3); this.y = Math.max(0, this.y + this.vy * dt); } else { this.y = this.vy = 0; } this.grounded = this.y === 0; this.gliding = !this.grounded;
+  }
+  /** Somebody else runs on with the light, from where it has come to rest. */
+  takeOver(traveler) {
+    if (this.phase !== 'rest') return false; this.traits = TRAVELER[traveler] || TRAVELER.aerin; this.travelerId = traveler; this.phase = 'run'; this.timer = 0; this.v = this.course.speedAt(this.s) * .5; this.y = this.vy = this.vx = this.lean = this.leanV = 0; this.grounded = true; this.gliding = false; this.leapWish = this.air = this.teeter = this.stagger = 0; this.leapHeld = true; this.guard = 1; this.emit('taken', { traveler }); return true;
   }
   bump(side, what) {
     if (this.guard > 0) return;
@@ -339,7 +372,7 @@ export class Run {
     const c = this.course, light = c.endless ? 0 : clamp(this.light / c.maxLight), stars = won ? 1 + (light >= .62) + (light >= .8 && this.falls === 0) : 0;
     this.result = Object.freeze({ won, score: Math.round(this.score), light: this.light, maxLight: c.endless ? 0 : c.maxLight, share: light, stars, falls: this.falls, bumps: this.bumps,
       feathers: [...new Set(this.feathers)].sort((a, b) => a - b), featherCount: c.endless ? 0 : c.feathers.length, petals: this.petals, bestMult: this.bestMult, bestChain: this.bestChain, perfects: this.perfects, rides: this.rides, ridden: this.ridden, closeCalls: this.closeCalls, hoops: this.hoops, hoopCount: c.endless ? 0 : c.rings.length, longest: this.longest,
-      distance: Math.floor(this.s), seconds: this.time, traveler: this.travelerId, relaxed: this.relaxed, rules: RULES });
+      lanterns: this.lanterns, strung: Object.freeze([...this.strung]), storms: this.storms, leaps: this.leaps, distance: Math.floor(this.s), seconds: this.time, traveler: this.travelerId, relaxed: this.relaxed, rules: RULES });
     this.emit('over', { won });
   }
   abandon() { this.close(false); }
@@ -349,7 +382,7 @@ export class Run {
     const c = this.course;
     while (this.cursor.prompt < c.prompts.length && c.prompts[this.cursor.prompt].s <= this.s) { const { id } = c.prompts[this.cursor.prompt++]; if (id !== 'rock' || !this.relaxed) this.emit('prompt', { id }); }      // in gentle mode rocks cost nothing
     while (this.cursor.mark < c.marks.length && c.marks[this.cursor.mark].s <= this.s) {
-      const id = c.marks[this.cursor.mark++].id; if (id.startsWith('sky:')) this.regionLight = 0; this.emit('mark', { id });
+      const id = c.marks[this.cursor.mark++].id; if (id.startsWith('sky:')) { this.regionLight = this.wave = 0; this.waved = this.time; this.home = false; } this.emit('mark', { id });
     }
     const L = this.lessons; if (!L) return;
     if (steer) L.lean = true;

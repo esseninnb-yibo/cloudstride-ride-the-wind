@@ -13,6 +13,8 @@ export const SKY = Object.freeze({
   bank: 1.15, drag: 2.6, half: 5.4, curve: .27,       // steering, how far to either side the sky goes, and how steep a curve may be
   low: -3.4, top: 15, reach: .55, ride: 3.4,          // riding the wind lifts you, metres a second
 });
+/** Where the wind parts on the endless way: metres from the middle to each of the two rings, and how wide a ring is. */
+export const FORK = Object.freeze({ out: 2.95, r: 2.6 });
 export const MOTE_GAP = 1.7, SKY_GAP = 2.3;
 export const CHEST = .95;                // light hangs at chest height
 // Height of a held leap / a held glide, t seconds after take-off.
@@ -55,8 +57,8 @@ function besidePost(u) { const i = Math.floor(u), sign = i % 2 ? -1 : 1; return 
  * The builder is a cursor: each call appends one readable beat.
  */
 export class Course {
-  constructor({ seed = 1, speed = 9.5, width = 3.4, gravity = 1, world = 0, kerb = 0, length = Infinity, lead = 16, bloom = 1 } = {}) {
-    Object.assign(this, { seed, speed, width, gravity, world, kerb, length, bloom });       // bloom: below 1 the first light brings back more colour than the last
+  constructor({ seed = 1, speed = 9.5, width = 3.4, gravity = 1, world = 0, kerb = 0, length = Infinity, lead = 16, dawn = .08 } = {}) {
+    Object.assign(this, { seed, speed, width, gravity, world, kerb, length, dawn });       // dawn: how much colour the sky has before you begin
     this.floors = []; this.winds = []; this.drafts = []; this.obstacles = []; this.motes = [];
     this.feathers = []; this.gates = []; this.prompts = []; this.marks = []; this.skies = []; this.rings = []; this.way = []; this.ref = null;
     this.s = 0; this.x = 0; this.w = width; this.random = rng(seed); this.open = null; this.ids = 0;
@@ -212,6 +214,13 @@ export class Course {
     const len = count * spacing, reach = Math.min(1.15, this.w / 2 - .5);
     for (let i = 0; i < count; i++) this.block((i + .5) * spacing, 0, 'bird', { end: side * (i % 2 ? -1 : 1) * reach });
     this.trail(len, (t) => -side * besidePost(t * count) * reach * .85);
+    return this.run(len);
+  }
+  /** Lightning will strike one half of the path each time, and the place glows before it does. No leap carries you over it. */
+  bolts(count = 3, spacing = 13, side = 1) {
+    const len = count * spacing, half = this.w / 2;
+    for (let i = 0; i < count; i++) this.block((i + .5) * spacing, side * (i % 2 ? -1 : 1) * half * .5, 'bolt');
+    this.trail(len, (t) => -side * besidePost(t * count) * half * .6);
     return this.run(len);
   }
   gate(x = 0, len = 13) {

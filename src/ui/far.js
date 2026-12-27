@@ -5,11 +5,12 @@ import { fit } from '../camera/fit.js';
 import { constellation, isPose } from './stars.js';
 import { Glass, Sign } from './mirror.js';
 import { Row } from './row.js';
-import { card, countUp, nameOf, num, plumes, stars } from './names.js';
+import { bestOf, card, clock, countUp, lamps, lit, nameOf, num, plumes, stars, strung } from './names.js';
+import { homing } from './together.js';
 
 /**
  * The pages for a player in front of a camera. They stand two metres away: a letter has to be twelve millimetres tall there, so a page says one thing
- * at a time, shows the move beside the words, and is worked with the two verbs of the game: lean to choose, open your arms to go.
+ * at a time, shows the move beside the words, and is worked with two signs: one arm shows the way to the next choice, both arms open say go.
  * The small buttons in the corner are for whoever stands at the computer.
  */
 export const page = (S, name, spec, corner, body, row, back) => { const el = h('section.far-page.' + spec, {}, h('div.tools.near', {}, corner), body, row && !row.inside ? row.el : null); S.set(name, el, { row, back }); return el; };
@@ -43,18 +44,18 @@ export function practise(S, p, time, dt) {
   p.row.tell(label, note, { off: !(seen && p.done), move }); p.steps.forEach((s) => { s.el.classList.toggle('now', s === at && seen); s.sign?.update(0, true); }); return live ? r : null;
 }
 /** The end of a ride: stars and score from afar, and the way on in the middle of the row. */
-export function resultPage(S, { r, kind, id, news, fresh, ending }) {
+export function resultPage(S, { r, kind, id, news, fresh, ending, arms = 0 }) {
   const g = S.game, won = r.won, w = kind === 'w', fly = kind === 'f', after = w ? null : g.save.after(kind, id), home = won && !w && g.save.complete && (!after || !g.save.data.seen.finale), fact = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value)), total = h('strong', {}, '0'), long = fact(t('longest'), t('seconds', { n: r.longest.toFixed(r.longest < 10 ? 1 : 0) }));
   const again = { label: t('again'), go: () => g.again() }, map = { label: t('stages'), go: () => g.map() }, leave = { label: t('leave'), go: () => g.title() }, next = home ? { label: t('onward'), go: () => g.finale() } : { label: t('next'), note: after && nameOf(after.kind, after.id), go: () => g.play(after.kind, after.id) }, row = lead(S, won && (after || home) ? [again, next, map] : [map, again, leave], 1);
-  page(S, 'result', 'outcome' + (g.pose ? '.kept' : ''), [small(S, 'share', t('challenge'), () => S.share(g.shareData(r, kind, id))), won || w ? small(S, 'image', t('postcard'), () => g.postcard(r, kind, id)) : null, small(S, 'close', t('leave'), () => g.title())], h('div.show', {}, h('div.panel.result', {}, h('small.label', {}, nameOf(kind, id)), h('h2', {}, won ? t('won') : w ? t('ended') : t('lost')), won ? stars(r.stars) : null, h('p.line', {}, won ? ending : w ? null : t('lostNote')),
-    h('div.sums', {}, h('div.total', {}, w ? h('p.dist', {}, h('b', {}, num(r.distance)), ' m') : null, total, news.best && r.score ? h('span.flag', {}, t('newBest')) : news.before.score ? h('span.was', {}, `${t('best')} ${num(news.before.score)}`) : null), h('dl', {}, fact(t('light'), w ? num(r.light) : Math.round(r.share * 100) + ' %'), w ? null : fact(t('feathers'), plumes(r.feathers)), fly ? fact(t('rings'), `${r.hoops}/${r.hoopCount}`) : w ? long : fact(t('perfects'), r.perfects))), fresh ? h('p.unlock', {}, fresh) : null)), row, () => g.title()); countUp(total, r.score);
+  page(S, 'result', 'outcome' + (g.pose ? '.kept' : ''), [small(S, 'share', t('challenge'), () => S.share(g.shareData(r, kind, id))), won || w ? small(S, 'image', t('postcard'), () => g.postcard(r, kind, id)) : null, small(S, 'close', t('leave'), () => g.title())], h('div.show', {}, h('div.panel.result', {}, h('small.label', {}, nameOf(kind, id)), h('h2', {}, won ? t('won') : w ? lit(r) : t('lost')), won ? stars(r.stars) : null, w ? (r.lanterns ? strung(r.strung) : null) : h('p.line', {}, won ? ending : t('lostNote')),
+    h('div.sums', {}, h('div.total', {}, total, bestOf(news, r, w)), w ? h('dl', {}, fact(t('distance'), t('metres', { n: num(r.distance) })), fact(t('lasted'), clock(r.seconds)), arms ? fact(t('arms'), t('times', { n: arms })) : long) : h('dl', {}, fact(t('light'), Math.round(r.share * 100) + ' %'), fact(t('feathers'), plumes(r.feathers)), fly ? fact(t('rings'), `${r.hoops}/${r.hoopCount}`) : fact(t('perfects'), r.perfects))), w ? homing(g) : null, fresh ? h('p.unlock', {}, fresh) : null)), row, () => g.title()); countUp(total, r.score);
 }
 export function titlePage(S, { challenge }) {
-  const g = S.game, d = g.save.data, next = g.save.next, first = !d.seen.lessons, where = challenge ? nameOf(challenge.kind, challenge.id) : nameOf(next.kind, next.id), row = lead(S, [{ label: t('far.windway'), note: d.windway.day === g.day && d.windway.dayScore ? num(d.windway.dayScore) : '', go: () => g.play('w') }, { label: t('party.menu'), note: t('party.few'), go: () => g.together() }, { label: t(challenge ? 'accept' : first ? 'start' : 'resume'), note: where, go: () => (challenge ? g.accept(challenge) : g.play(next.kind, next.id)) }, { label: t('stages'), go: () => g.map() }], 2);
+  const g = S.game, d = g.save.data, next = g.save.next, first = !d.seen.lessons, where = challenge ? nameOf(challenge.kind, challenge.id) : nameOf(next.kind, next.id), row = lead(S, [{ label: t('far.windway'), note: d.windway.day === g.day && d.windway.dayLit ? lamps(d.windway.dayLit) : '', go: () => g.play('w') }, { label: t('party.menu'), note: t('party.few'), go: () => g.together() }, { label: t(challenge ? 'accept' : first ? 'start' : 'resume'), note: where, go: () => (challenge ? g.accept(challenge) : g.play(next.kind, next.id)) }, { label: t('stages'), go: () => g.map() }], 2);
   page(S, 'title', 'hall', [...S.corner(), word(S, t('camera.stop'), () => { g.camera.stop(); g.title(); }), whole(S)], h('div.show', {}, h('div.logo', {}, h('h1', {}, t('title')), h('div', { html: ICONS.rule }), h('p.sub', {}, t('subtitle'))), h('p.tag', {}, challenge ? t('invite', { name: challenge.name || t('someone'), where, score: num(challenge.score) }) : t('tagline'))), row);
 }
 export function pausePage(S, why) {
-  const g = S.game, row = lead(S, [{ label: t('again'), go: () => g.again() }, { label: t('resume'), go: () => g.resume() }, { label: t('leave'), go: () => g.title() }], 1);
+  const g = S.game, row = lead(S, [{ label: t('again'), go: () => g.again() }, { label: t('resume'), go: () => g.resume() }, { label: t('leave'), go: () => g.quit() }], 1);
   page(S, 'pause', 'rest', [word(S, t('settings'), () => g.settings('pause')), word(S, t('camera.practice'), () => g.cameraPage('pause')), whole(S)], h('div.show', {}, h('div.panel', {}, h('h2', {}, t('paused')), h('div', { html: ICONS.rule }), h('p.line', {}, why || S.help()))), row, () => g.resume());
 }
 /** All stages in the order of the journey, one large picture after the other. */
