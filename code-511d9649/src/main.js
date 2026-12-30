@@ -9,6 +9,7 @@ import { language, setLanguage, STRINGS, t } from './data/strings.js';
 import { browserStorage, Save } from './game/save.js';
 import { challengeLink, Ghost, readChallenge, Recorder, Waiting } from './game/ghost.js';
 import { Party, Relay } from './game/party.js';
+import { LEAST, still } from './game/moved.js';
 import { Talk } from './game/talk.js';
 import { Input } from './game/input.js';
 import { Awake } from './game/awake.js';
@@ -33,7 +34,7 @@ class Game {
     this.party = null; this.crew = 2; this.lost = { n: 0 }; this.reminded = 0; this.posing = this.pose = null; this.camera.onFound = () => { if (this.state === 'title' && this.screens.name === 'title') this.screens.title({ challenge: this.challenge }); };
     this.input.onScheme = () => { document.body.dataset.scheme = this.input.scheme; if (this.prompted) this.prompt(this.prompted, this.promptValues); }; document.body.dataset.scheme = this.input.scheme; this.input.onAction = (code, e) => this.key(code, e);
     this.camera.onChange = (status) => { this.ui.classList.toggle('far', this.camera.on && this.camera.kind === 'body'); this.input.watch(this.camera.on ? this.camera : null); this.view?.share(this.camera.on); if (!this.camera.on && this.camera.problem && this.state === 'run' && (!this.paused || this.screens.name === 'pause')) this.pauseScreen(this.screens.trouble()); else if (['on', 'off', 'failed'].includes(status)) this.screens.suit(); };
-    for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, () => { this.audio.unlock(); try { window.focus(); } catch { /* embedded */ } }, { passive: true }); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'run' && !this.paused && this.run.phase !== 'over') this.pauseScreen(this.dozed && t('dozed')); this.talk.hush(); this.audio.hold(true); } else this.audio.hold(this.paused); });
+    for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, () => { this.audio.unlock(); try { window.focus(); } catch { /* embedded */ } }, { passive: true }); addEventListener('pagehide', () => this.keep()); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'run' && !this.paused && this.run.phase !== 'over') this.pauseScreen(this.dozed && t('dozed')); this.talk.hush(); this.audio.hold(true); } else this.audio.hold(this.paused); });
     addEventListener('pointermove', (e) => { if (this.view && e.pointerType === 'mouse') this.view.peek = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; }, { passive: true }); this.challenge = readChallenge(location.hash); addEventListener('hashchange', () => { const c = readChallenge(location.hash); if (c) { this.challenge = c; this.title(); } });
   }
   get calm() { const c = this.save.data.settings.calm; return c === null ? this.still : c; }
@@ -63,7 +64,13 @@ class Game {
     if (T.next === null && T.t > LOOK - 4) { T.ready = false; v.sky.expect(T.next = (v.world + 1) % 6, v.renderer).then((there) => { T.ready = there; }); }
     if (T.next !== null && T.ready && T.t > LOOK) { v.showing = T.next; T.next = null; T.t = 0; }
   }
-  leaveRun() { this.talk.hush(); this.forgetPose(); this.paused = false; this.input.stop(); this.hud.off(); this.prompted = null; this.audio.hold(false); if (this.view) { this.view.whale.leave(); this.view.showing = null; this.view.shade.set(null); this.view.orbitGoal = 0; } }
+  leaveRun() { this.keep(); this.talk.hush(); this.forgetPose(); this.paused = false; this.input.stop(); this.hud.off(); this.prompted = null; this.audio.hold(false); if (this.view) { this.view.whale.leave(); this.view.showing = null; this.view.shade.set(null); this.view.orbitGoal = 0; } }
+  /** The picture of whoever plays with the whole body; a hand, a finger or the keys are no exercise. */
+  get body() { return this.input.watched && this.camera.kind === 'body' ? this.camera.reader : null; }
+  /** What you have done with your body in this ride, if it is worth a word. */
+  get done() { return this.did?.seconds >= LEAST ? this.did : null; }
+  /** It belongs to the day of your traveler, also when you leave the ride before its end. When people take turns, the travelers belong to the seats, and nobody's day grows. */
+  keep() { const d = this.did, who = d?.who; if (!who) return; d.who = null; if (this.done) this.save.move(who, d); }
   /** The way out. On the endless way nobody loses what already burns: the ride ends here, with everything that has been lit. */
   quit() {
     const r = this.run; if (!'wr'.includes(this.kind) || !r?.lanterns || r.phase === 'over' || !['run', 'pass'].includes(this.state)) return this.title();
@@ -76,7 +83,7 @@ class Game {
   /** Where the camera page was opened from. */
   backTo(from) { ({ pause: () => this.pauseScreen(), count: () => this.together(), mode: () => this.screens.mode(), turn: () => this.screens.turn(true) }[from] || (() => this.title()))(); }
   depart(from) { if (from === 'pause') this.resume(); else if (from !== 'title' || !this.challenge) this.backTo(from); else this.accept(this.challenge); }
-  map(kind) { this.state = 'title'; this.view.gather(); this.screens.map(kind); }
+  map(kind) { this.forgetPose(); this.state = 'title'; this.view.gather(); this.screens.map(kind); }
   /** The paths, or the flights: you choose. Whoever is new there sets out at once, everybody else sees how far they have come. */
   row(kind) { this.save.done(kind) ? this.map(kind) : this.play(kind, 0); }
   credits() { this.screens.credits(); } settings(from) { this.screens.settings(from); }
@@ -102,10 +109,10 @@ class Game {
   }
   /** From any page onto the path. ghost: whoever flies along, one or several. */
   async ride({ course, seed, world, story = false, run, ghost = null, label, best = 0, mine = null, banner, repeat }) {
-    const token = ++this.token, v = this.view; if (this.save.data.settings.tilt && !this.input.tiltOn && !this.camera.on) { await this.steer(); if (token !== this.token) return; }
+    const token = ++this.token, v = this.view; this.keep(); if (this.save.data.settings.tilt && !this.input.tiltOn && !this.camera.on) { await this.steer(); if (token !== this.token) return; }
     this.talk.prepare({ kind: this.kind, id: this.id, who: run.traveler || this.look.traveler, body: this.camera.on ? this.camera.kind : null, learning: 'pr'.includes(this.kind) || (this.kind === 'w' && this.save.data.windway.lit < 6) || ('sf'.includes(this.kind) && !this.save.stages(this.kind)[this.id].stars), story }); this.forgetPose(); this.paused = false; this.screens.clear(); this.input.start(); this.state = 'intro'; this.leaving = false; this.hud.off(); this.audio.hold(false); v.whale.leave(); v.showing = null; this.audio.scene('run', world); if (story) await Promise.race([v.whale.ready, wait(4000)]); await this.stage(course, token, { seed }); if (token !== this.token) return;
     if (story) { await this.prologue(token); if (token !== this.token) return; this.save.data.seen.prologue = true; this.save.store(); }
-    v.drain = null; this.run = new Run(course, run); this.recorder = new Recorder(); this.under = -9; this.ghost = ghost; v.shade.set(ghost); this.passedGhost = false; this.arms = this.squats = 0; this.homed = false; this.kin = v.whale.kin = course.endless ? this.save.whales : 0; v.restart(); v.heroGoal = 0; if (repeat) v.hero = 0; this.hud.begin(this.run, { label, best, mine, ghosts: v.shade.all }); this.hud.announce(banner[0], story ? t('homeward') : banner[1]); this.state = 'run'; this.steady(); this.audio.begin(this.run); this.talk.begin(story);
+    v.drain = null; this.run = new Run(course, run); this.recorder = new Recorder(); this.under = -9; this.ghost = ghost; v.shade.set(ghost); this.passedGhost = false; this.did = { ...still(), who: this.party ? null : run.traveler }; this.homed = false; this.kin = v.whale.kin = course.endless ? this.save.whales : 0; v.restart(); v.heroGoal = 0; if (repeat) v.hero = 0; this.hud.begin(this.run, { label, best, mine, ghosts: v.shade.all }); this.hud.announce(banner[0], story ? t('homeward') : banner[1]); this.state = 'run'; this.steady(); this.audio.begin(this.run); this.talk.begin(story);
   }
 
   // --- taking turns -----------------------------------------------------------------
@@ -142,7 +149,7 @@ class Game {
   get green() { return this.kind === 'r' ? this.party.legs.length < this.party.size : this.save.data.windway.lit + this.run.lanterns < 6; }
   /** The light has come to a lantern. Whoever brought it enjoys the moment, and then it is somebody else's turn: they stand where the last one stood. */
   async pass() {
-    const p = this.party, r = this.run, v = this.view, token = this.token; p.note(r); this.state = 'pass'; this.input.stop(); this.unprompt(); await wait(CHEER * 1000); if (token !== this.token) return;
+    const p = this.party, r = this.run, v = this.view, token = this.token; p.note(r, this.did); this.state = 'pass'; this.input.stop(); this.unprompt(); await wait(CHEER * 1000); if (token !== this.token) return;
     p.next(); const { traveler, cloak, light } = this.look; this.hud.hide(); this.screens.turn(); this.audio.chime(p.now); this.talk.say(`narrator/turn-${p.now}`, { wait: 4, gap: .3 }); await v.setTraveler(traveler, cloak); if (token !== this.token) return; v.shade.set(this.family(r)); v.fete(light); v.heroGoal = 1; v.aside = .5; if (this.screens.round) this.screens.round.ready = true;
   }
   take() {
@@ -177,7 +184,7 @@ class Game {
       case 'prompt': { if (r.course.endless && !this.green && !(HANG.includes(e.id) && r.lessons && !r.lessons.duck)) break; const words = STRINGS.prompt[e.id]; if (!Array.isArray(words) && !words.keys && !words[this.input.words]) break; const dir = r.course.winds.find((w) => w.b > r.s)?.dir || 1; this.prompt(e.id, { from: dir > 0 ? t('left') : t('right'), key: dir > 0 ? 'A' : 'D' }); this.promptUntil = r.time + ({ wind: 6.5, wind2: 6.5, flap: 6, dive: 6.5, lift: 6.5, pull: 6.5 }[e.id] || 4.2); break; }
       case 'perfect': h.pop(t('pop.perfect'), e.points); break; case 'close': h.pop(t('pop.close'), e.points); break; case 'gate': h.pop(t('pop.gate'), e.points); break; case 'save': h.pop(t('pop.save'), e.points); break;
       case 'ring': h.pop(e.row > 1 ? t('pop.rings', { n: e.row }) : t('pop.ring'), e.points, e.row > 4 ? 'big' : ''); this.buzz(14); break; case 'swoop': h.pop(t('pop.swoop'), e.points); break;
-      case 'duck': if (this.input.watched && this.camera.kind === 'body') this.squats++; break;       // what you have really done, for the page at the end
+      case 'duck': if (this.body) this.did.squats++; break;       // what you have really done, for the page at the end
       case 'under': if (r.time - this.under > .8) h.pop(t('pop.under'), e.points); this.under = r.time; if (!r.lessons) this.unprompt(); this.buzz(10); break;       // several of them close behind each other are one
       case 'surge': h.pop(t('pop.surge'), e.points + e.ride, 'big'); this.buzz(20); break; case 'feather': h.pop(t('pop.feather'), e.points, 'big'); this.buzz(30); break; case 'petal': h.pop(t('pop.petal')); break; case 'chip': h.pop(t('pop.chip'), 0, 'big'); break; case 'mult': if (e.value >= 3) h.pop(t('pop.mult', { n: e.value }), 0, 'flow'); break;
       case 'bump': this.hitch = this.calm ? 0 : .06; h.knock(); this.buzz(60); break; case 'land': this.input.fingers.landed(); if (!e.perfect && e.speed > 5) this.buzz(12); break; case 'fall': { this.buzz([30, 40, 80]); const why = !this.input.watched || !r.petals ? null : r.furled ? 'fold' : r.level === 'gentle' && !this.told ? 'beat' : null; if (!why) break; if (why === 'beat') this.told = true; else this.reminded = Math.min(this.reminded, 2); this.prompt(why); this.promptUntil = r.time + 7; break; }       // the one thing that open arms do, or no longer do
@@ -195,11 +202,11 @@ class Game {
   forgetPose() { this.posing = this.pose = null; this.mirror?.stage(false); }
   buzz(p) { try { if (this.input.scheme === 'touch') navigator.vibrate?.(p); else if (this.input.scheme === 'pad') { const g = [...navigator.getGamepads()].find(Boolean); g?.vibrationActuator?.playEffect('dual-rumble', { duration: Array.isArray(p) ? 160 : p * 2, strongMagnitude: .5, weakMagnitude: .6 }); } } catch { /* no motor */ } }
   finished(run) {
-    const r = run.result, token = this.token, path = this.recorder.text(), before = this.save.feathers; this.lastPath = path; this.input.stop(); this.hud.hide(); this.unprompt(); this.state = 'result'; if (this.kind === 'p') { this.party.add({ score: r.score, path, pose: this.pose, level: r.level }); this.audio.result(r, false); return void setTimeout(() => { if (token === this.token) this.handover(); }, this.pose ? 1000 : 200); }
-    if (this.kind === 'r') { const p = this.party; p.end(run); this.news = this.save.recordRelay(p.size, p.lanterns); this.audio.result({ won: p.lanterns > 0 }, this.news.best); return void setTimeout(() => { if (token === this.token) this.handover(); }, 500); } if (run.lessons) { const s = this.save.data.seen; s.duck ||= !!run.lessons.duck; if (r.won && this.kind === 's' && !this.id) s.lessons = true; }
+    const r = run.result, token = this.token, path = this.recorder.text(), before = this.save.feathers; this.lastPath = path; this.keep(); this.input.stop(); this.hud.hide(); this.unprompt(); this.state = 'result'; if (this.kind === 'p') { this.party.add({ score: r.score, path, pose: this.pose, level: r.level, did: this.done }); this.audio.result(r, false); return void setTimeout(() => { if (token === this.token) this.handover(); }, this.pose ? 1000 : 200); }
+    if (this.kind === 'r') { const p = this.party; p.end(run, this.did); this.news = this.save.recordRelay(p.size, p.lanterns); this.audio.result({ won: p.lanterns > 0 }, this.news.best); return void setTimeout(() => { if (token === this.token) this.handover(); }, 500); } if (run.lessons) { const s = this.save.data.seen; s.duck ||= !!run.lessons.duck; if (r.won && this.kind === 's' && !this.id) s.lessons = true; }
     { const l = this.lost, same = l.level === r.level && l.kind === this.kind && l.id === this.id; this.lost = r.won || r.lanterns > 1 ? { n: 0 } : { level: r.level, kind: this.kind, id: this.id, n: same ? l.n + 1 : 1 }; }       // whoever has lost twice in a row gets help: a gentle ride cannot be lost any more, and standard offers the gentle one. On the endless way, which has to end, that is less than two lanterns, and only the offer
     const news = this.kind !== 'w' ? this.save.record(this.kind, this.id, r, path) : this.save.recordWindway(this.daily ? this.day : null, r, path), now = this.save.feathers, unlocked = CLOAKS.findIndex((c) => c.need > before && c.need <= now); this.news = news; this.audio.result(r, news.best);
-    setTimeout(() => { if (token === this.token) this.screens.result({ run, r, kind: this.kind, id: this.id, news, fresh: unlocked > 0 ? t('cloakNew', { n: CLOAKS[unlocked].need }) : null, ending: this.kind !== 'w' ? endingOf(this.kind, this.id) : '', arms: this.arms, squats: this.squats, stuck: this.stuck('standard', this.kind, this.id) }); if (token === this.token) this.talk.finished({ won: r.won, body: this.camera.on ? this.camera.kind : null }); }, r.won ? 150 : 350);
+    setTimeout(() => { if (token === this.token) this.screens.result({ run, r, kind: this.kind, id: this.id, news, fresh: unlocked > 0 ? t('cloakNew', { n: CLOAKS[unlocked].need }) : null, ending: this.kind !== 'w' ? endingOf(this.kind, this.id) : '', did: this.done, stuck: this.stuck('standard', this.kind, this.id) }); if (token === this.token) this.talk.finished({ won: r.won, body: this.camera.on ? this.camera.kind : null }); }, r.won ? 150 : 350);
   }
   shareData(r, kind, id) { const where = nameOf(kind, id), score = r.score.toLocaleString('en-US'); return { text: r.lanterns ? t('shareLit', { n: lamps(r.lanterns), where }) : t('shareText', { score, where }), link: (name) => challengeLink(location.href, { kind, id, traveler: r.traveler, score: r.score, name, path: this.lastPath }) }; }
   async postcard(r, kind, id) { const ok = await postcard(this.view, this.run, { place: nameOf(kind, id), score: r.score, stars: r.stars, distance: kind === 'w' ? r.distance : 0, lit: r.lanterns ? lamps(r.lanterns) : '', title: t('title'), pose: this.pose, you: this.pose && this.input.watched ? this.camera.reader : null }); if (!ok) this.screens.toast(':('); }
@@ -234,7 +241,7 @@ class Game {
   help() { const r = this.run, on = this.input.watched; r.patience = on ? clamp(this.camera.delay + .1, .2, .32) : 0; r.grace = on ? helping(r.course, r.falls) : 0; r.glass = ['touch', 'tilt'].includes(this.input.words); }
   frame(now) {
     requestAnimationFrame((n) => this.frame(n)); const gap = now - this.beat; this.beat = now; if (!document.hidden && this.view.pace.beat(gap, !this.view.traveler)) return; const from = performance.now(), ms = now - this.last; this.last = now; const dt = clamp(ms / 1000, 0, .05); if (!this.run || !this.view.course || this.lostContext) return; const running = this.state === 'run' && !this.paused; this.camera.heed(running ? 'first' : !this.party ? 'any' : this.paused || this.screens.name === 'turn' ? 'middle' : 'first'); this.camera.tick(); this.talk.hint = running && !!this.prompted; this.talk.tick(dt); this.awake.tick(this.input.busy || (this.camera.on && this.camera.reader.seen)); this.beckon(dt); if (!running) this.input.pad(); if ((running || this.camera.on) && !this.paused && this.view.watch(ms, this.work, this.camera.on ? this.camera.pace : 0)) this.camera.took = [];
-    if (running) { const input = this.input.read(dt, this.run), open = this.input.watched && this.camera.kind === 'body' && this.camera.reader.wide; if (open && !this.spread) this.arms++; this.spread = open; this.help(); this.missing = this.input.watched && !this.camera.reader.seen && !['finish', 'rest'].includes(this.run.phase) ? this.missing + dt : 0; if (this.missing > 1.3) { this.missing = 0; this.pauseScreen(true); } if (this.hitch > 0) this.hitch -= dt; else { this.run.tick(dt, input); this.recorder.watch(this.run); } for (const e of this.run.drain()) this.event(e); this.coach(); this.remind(); this.race(); this.versus(); }
+    if (running) { const input = this.input.read(dt, this.run), body = this.body, open = !!body?.wide; if (body?.seen && MOVING.includes(this.run.phase)) this.did.seconds += dt; if (open && !this.spread) this.did.arms++; this.spread = open; this.help(); this.missing = this.input.watched && !this.camera.reader.seen && !['finish', 'rest'].includes(this.run.phase) ? this.missing + dt : 0; if (this.missing > 1.3) { this.missing = 0; this.pauseScreen(true); } if (this.hitch > 0) this.hitch -= dt; else { this.run.tick(dt, input); this.recorder.watch(this.run); } for (const e of this.run.drain()) this.event(e); this.coach(); this.remind(); this.race(); this.versus(); }
     else if (this.state === 'pass') { this.run.tick(dt, REST); for (const e of this.run.drain()) this.event(e); }
     if (this.posing !== null && !this.paused) this.strike(dt);
     const you = this.screens.watch(now / 1000, dt) || ((running || this.state === 'result') && this.input.watched && this.camera.reader.seen ? this.camera.reader : null); if (you && this.state === 'title') this.run.lean = approach(this.run.lean, you.lean * .34, 12, dt);
@@ -249,6 +256,6 @@ class Game {
   }
   race() { if (!this.ghost || this.passedGhost || !this.rival || !this.run.course.endless || this.run.s < this.ghost.points.at(-1).s) return; this.passedGhost = true; this.hud.pop(t('pop.ghost', { name: this.ghost.name || t('someone') }), 0, 'big'); }
 }
-const REST = { lean: 0, leap: false }, KNOWN = Object.freeze({ lean: true, leap: true, glide: true }), HANG = ['duck', 'stay'];       // KNOWN: what somebody has learned already who has not ducked yet
+const REST = { lean: 0, leap: false }, MOVING = ['run', 'lost'], KNOWN = Object.freeze({ lean: true, leap: true, glide: true }), HANG = ['duck', 'stay'];       // KNOWN: what somebody has learned already who has not ducked yet
 const PALETTE = [[0xffd27a, 0x8fd6ff, 0xffa9c0, 0x9adf8a], [0x9be07a, 0x7fc4ff, 0xffe27a, 0xffffff], [0xffdf9a, 0x7fe0d0, 0xa9d06a, 0xffffff], [0x7fffd0, 0x4fb0ff, 0xb9ff9a, 0xffd27a], [0xff9a5a, 0xff6a7a, 0xffd27a, 0xb07aff], [0x9ab4ff, 0xd0a0ff, 0x9affff, 0xffffff]];
 const game = new Game(); window.cloudstride = game; game.boot();

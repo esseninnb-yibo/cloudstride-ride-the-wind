@@ -4,6 +4,7 @@ import { CLOAKS } from '../data/cloaks.js';
 import { clamp } from '../core/math.js';
 import { LEVELS } from '../core/sim.js';
 import { isPose } from '../ui/stars.js';
+import { dayHere, plus, still, WEIGHTS } from './moved.js';
 const KEY = 'cloudstride-windride-1';
 const num = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d), pick = (v, list, d) => (list.includes(v) ? v : d), text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 /** Everything there is, world by world: the path, and the flight above it. Which of the two you ride is up to you: each of them is a row of its own. */
@@ -12,7 +13,7 @@ export const STAGES = Object.freeze(Array.from({ length: SKYWAY_COUNT }, (_, id)
 export const HOMING = Object.freeze([5, 15, 30, 50, 80]);
 const WAY = 6;       // which laws the endless way follows; a best of today from other laws means nothing any more
 const LAID = 2;       // which laying of the paths a shadow flew on. On another one it would run where there is no ground; stars and points stay
-const LEVEL = Object.keys(LEVELS);
+const LEVEL = Object.keys(LEVELS), TRAVELERS = ['aerin', 'lyra', 'faye'], each = (f) => Object.fromEntries(TRAVELERS.map((id) => [id, f(id)]));
 /** The best on the endless way: ever, and today. Each level has its own. */
 const record = (w, today) => ({ score: num(w.score, 0, 1e8, 0) | 0, distance: num(w.distance, 0, 1e6, 0) | 0, most: num(w.most, 0, 1e4, 0) | 0, day: text(today.day, 10), dayLit: num(today.dayLit, 0, 1e4, 0) | 0, dayScore: num(today.dayScore, 0, 1e8, 0) | 0, dayDistance: num(today.dayDistance, 0, 1e6, 0) | 0, dayGhost: text(today.dayGhost, 9000) });
 const stages = (list, n, laid) => Array.from({ length: n }, (_, i) => { const a = list?.[i] || {}; return { ...(laid && { laid }), stars: num(a.stars, 0, 3, 0) | 0, score: num(a.score, 0, 1e7, 0) | 0, share: num(a.share, 0, 1, 0), feathers: Array.isArray(a.feathers) ? [...new Set(a.feathers.filter((f) => Number.isInteger(f) && f >= 0 && f < 9))] : [], ghost: !laid || !i || a.laid === laid ? text(a.ghost, 6000) : '', pose: isPose(a.pose) ? a.pose : '' }; });
@@ -24,7 +25,9 @@ export function clean(raw) {
     relay: { 2: num(relay[2], 0, 1e4, 0) | 0, 3: num(relay[3], 0, 1e4, 0) | 0, 4: num(relay[4], 0, 1e4, 0) | 0 },       // the most lanterns that so many people have lit with one light
     crew: Array.from({ length: 4 }, (_, i) => pick(r.crew?.[i], LEVEL, null)),       // how each colour wanted to fly the last time they took turns
     row: pick(r.row, ['s', 'f'], 's'),       // what was ridden last: the paths or the flights
-    traveler: pick(r.traveler, ['aerin', 'lyra', 'faye'], 'aerin'), cloak: num(r.cloak, 0, CLOAKS.length - 1, 0) | 0, name: text(r.name, 16),
+    traveler: pick(r.traveler, TRAVELERS, 'aerin'), cloak: num(r.cloak, 0, CLOAKS.length - 1, 0) | 0, name: text(r.name, 16),
+    moved: { day: text(r.moved?.day, 10), ...each((id) => { const m = r.moved?.[id] || {}; return { seconds: num(m.seconds, 0, 86400, 0), arms: num(m.arms, 0, 1e5, 0) | 0, squats: num(m.squats, 0, 1e5, 0) | 0 }; }) },       // what has been done on that day with the body, for each traveler
+    weight: each((id) => pick(r.weight?.[id], WEIGHTS, 0)),       // kilograms, for whoever wants to read about kilocalories; 0: nobody has said
     seen: { prologue: !!seen.prologue, lessons: !!seen.lessons, duck: !!seen.duck, finale: !!seen.finale, body: !!seen.body, hand: !!seen.hand },       // body, hand: has practised in front of the camera
     settings: { music: num(s.music, 0, 1, .8), sound: num(s.sound, 0, 1, .9), voice: num(s.voice, 0, 1, .9), level: pick(s.level, LEVEL, s.gentle ? 'gentle' : 'standard'), calm: typeof s.calm === 'boolean' ? s.calm : null, quality: pick(s.quality, ['auto', 'high', 'low'], 'auto'), lang: pick(s.lang, ['en', 'zh'], null), tilt: !!s.tilt, eyes: pick(s.eyes, ['body', 'hand'], 'body'), lens: typeof s.lens === 'string' ? s.lens.slice(0, 200) : '' },
   };
@@ -66,6 +69,11 @@ export class Save {
     const w = this.data.windway[r.level] || this.data.windway.standard; if (day && w.day !== day) { w.day = day; w.dayLit = w.dayScore = w.dayDistance = 0; w.dayGhost = ''; } const before = { lanterns: day ? w.dayLit : w.most, score: day ? w.dayScore : w.score, distance: w.dayDistance, most: w.most };
     const best = r.lanterns > before.lanterns || (r.lanterns === before.lanterns && r.score > before.score); if (day && best) { w.dayLit = r.lanterns; w.dayScore = r.score; w.dayDistance = r.distance; w.dayGhost = ghost; } w.most = Math.max(w.most, r.lanterns); w.score = Math.max(w.score, r.score); w.distance = Math.max(w.distance, r.distance); const way = this.light(r.lanterns); this.store(); return { best, before, ...way };
   }
+  /** What a traveler has done today, moved by somebody's body. */
+  moved(id, day = dayHere()) { const m = this.data.moved; return m.day === day ? m[id] : still(); }
+  /** A ride is over, or has been left: what was done in it belongs to today, and yesterday is forgotten. */
+  move(id, did, day = dayHere()) { const m = this.data.moved; if (m.day !== day) Object.assign(m, { day }, each(still)); m[id] = plus(m[id], did); this.store(); }
+  weigh(id, kg) { this.data.weight[id] = kg; this.store(); }
   recordRelay(size, lanterns) { const a = this.data.relay, before = a[size]; a[size] = Math.max(before, lanterns); const way = this.light(lanterns); this.store(); return { best: lanterns > before, before, ...way }; }
 }
 export function browserStorage() { try { const s = window.localStorage; s.setItem('cs-probe', '1'); s.removeItem('cs-probe'); return s; } catch { return null; } }
