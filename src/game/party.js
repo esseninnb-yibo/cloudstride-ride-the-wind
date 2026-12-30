@@ -21,7 +21,7 @@ export class Party {
     return { place: ahead.length + 1, who: next.who, gap: Math.abs(mine - next.score), past: all[ahead.length]?.who ?? null };
   }
   /** A turn is over. */
-  add({ score, path = '', pose = null }) { if (this.over) return; this.rides.push({ who: this.now, score: Math.round(score), path, pose, notes: this.notes }); this.notes = []; if (this.over) for (const r of this.ranking) if (r.place === 1) this.wins[r.who]++; }
+  add({ score, path = '', pose = null, level = 'standard' }) { if (this.over) return; this.rides.push({ who: this.now, score: Math.round(score), path, pose, level, notes: this.notes }); this.notes = []; if (this.over) for (const r of this.ranking) if (r.place === 1) this.wins[r.who]++; }
   /** The best first. The same score is the same place. */
   get ranking() { const list = [...this.rides].sort((a, b) => b.score - a.score); return list.map((r) => ({ ...r, place: 1 + list.filter((o) => o.score > r.score).length })); }
   next() { this.round++; this.deal(); }
@@ -40,11 +40,11 @@ export class Relay {
   get others() { return Array.from({ length: this.size - 1 }, (_, i) => (this.now + 1 + i) % this.size); }
   get rides() { return this.legs; }
   /** The light has come to a lantern, or has gone out: what this one has brought along since they took it. */
-  note({ lanterns, s }) { this.legs.push({ who: this.now, lanterns: lanterns - this.from.lanterns, metres: Math.max(0, Math.round(s - this.from.s)) }); this.from = { lanterns, s }; }
+  note({ lanterns, s, level = 'standard' }) { this.legs.push({ who: this.now, level, lanterns: lanterns - this.from.lanterns, metres: Math.max(0, Math.round(s - this.from.s)) }); this.from = { lanterns, s }; }
   next() { this.turn++; }
   /** Nobody carries it any further. Whoever has not even set out has flown nothing, and will begin next time. */
   end(run) { if (this.over) return; if (this.legs.length && run.lanterns === this.from.lanterns && run.s < this.from.s + 20) this.turn--; else this.note(run); this.over = true; }
   get lanterns() { return this.from.lanterns; }
-  /** What everybody has done, in the order of the colours. */
-  get shares() { return Array.from({ length: this.size }, (_, who) => this.legs.filter((l) => l.who === who).reduce((a, l) => ({ who, lanterns: a.lanterns + l.lanterns, metres: a.metres + l.metres, legs: a.legs + 1 }), { who, lanterns: 0, metres: 0, legs: 0 })); }
+  /** What everybody has done, in the order of the colours. level: gentle if they have flown any part of it that way. */
+  get shares() { return Array.from({ length: this.size }, (_, who) => this.legs.filter((l) => l.who === who).reduce((a, l) => ({ who, level: l.level === 'gentle' ? l.level : a.level, lanterns: a.lanterns + l.lanterns, metres: a.metres + l.metres, legs: a.legs + 1 }), { who, level: 'standard', lanterns: 0, metres: 0, legs: 0 })); }
 }

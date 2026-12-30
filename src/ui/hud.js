@@ -5,7 +5,7 @@ import { Sign } from './mirror.js';
 
 const RING = 2 * Math.PI * 25, css = (n) => (n === null ? '' : '#' + n.toString(16).padStart(6, '0'));
 /** Hints that ask for a move show it to players in front of a camera: they are far away, and some cannot read yet. */
-const SIGNS = { lean: 'sway', fork: 'sway', bolt: 'sway', leap: 'open', glide: 'fly', beat: 'open', sail: 'fly', flap: 'flap', dive: 'dive', wind: 'side', lift: 'side', rock: 'sway', duck: 'duck', stay: 'duck' };
+const SIGNS = { lean: 'sway', fork: 'sway', smoke: 'sway', leap: 'open', glide: 'fly', beat: 'open', fold: 'dive', sail: 'fly', flap: 'flap', dive: 'dive', wind: 'side', lift: 'side', rock: 'sway', duck: 'duck', stay: 'duck' };
 /** What you see while running: petals, light, flow and score. Words appear only when they mean something. */
 export class Hud {
   constructor(root, { onPause }) {
@@ -16,7 +16,7 @@ export class Hud {
   }
   /** ghosts: the lights that fly along, see shade.js. mine: your own colour when several people take turns. */
   begin(run, { label, best = 0, ghosts = [], mine = null }) {
-    this.root.hidden = false; this.root.classList.remove('gone'); this.run = run; this.shown = 0; this.best = best; this.beaten = false; this.state = {}; this.words.replaceChildren(); this.pops = []; this.hint.className = 'hint'; this.hintId = null; this.banner.className = 'banner'; this.petals.replaceChildren(...Array.from({ length: run.maxPetals }, () => h('span.life', {}, icon('nopetal'), icon('petal')))); this.petals.hidden = run.relaxed; clearTimeout(this.counting);
+    this.root.hidden = false; this.root.classList.remove('gone'); this.run = run; this.shown = 0; this.best = best; this.beaten = false; this.state = {}; this.words.replaceChildren(); this.pops = []; this.hint.className = 'hint'; this.hintId = null; this.banner.className = 'banner'; this.petals.replaceChildren(...Array.from({ length: run.maxPetals }, () => h('span.life', {}, icon('nopetal'), icon('petal')))); clearTimeout(this.counting);
     const n = run.course.endless ? 0 : run.course.feathers.length; this.feathers.replaceChildren(...Array.from({ length: n }, () => h('span.life.lost', {}, icon('nofeather'), icon('feather')))); this.endless = !!run.course.endless; this.root.classList.toggle('endless', this.endless); this.place.className = 'place'; this.place.replaceChildren(...(this.endless ? [icon('lamp'), this.count] : [label])); this.choice = null; this.fork.className = 'fork'; this.count.textContent = '0'; this.root.style.setProperty('--mine', css(mine)); this.befriend(ghosts); this.update(run, 0, null);
   }
   /** Everybody who flies along or waits at the next lantern. */
@@ -34,7 +34,7 @@ export class Hud {
     if (this.called && (this.called.t -= dt) < 0) { this.called = null; this.banner.className = 'banner'; } const loud = this.called;       // names step back where a large word stands
     if (this.root.hidden || run !== this.run) return; if (this.sign && this.hintId) this.sign.update(this.clock = (this.clock || 0) + dt);
     const s = this.state; this.shown += (run.score - this.shown) * Math.min(1, dt * 9); if (run.score - this.shown < 1) this.shown = run.score; const n = Math.round(this.shown); if (n !== s.n) { s.n = n; this.score.textContent = n.toLocaleString(language() === 'zh' ? 'zh-CN' : 'en-US'); }
-    const m = run.multiplier; if (m !== s.m) { if (m > (s.m || 1)) { this.ring.classList.remove('pulse'); void this.ring.offsetWidth; this.ring.classList.add('pulse'); } s.m = m; this.mult.textContent = '×' + m; this.ring.dataset.m = m; }
+    const m = run.multiplier; if (m !== s.m) { if (m > (s.m || 1)) { this.ring.classList.remove('pulse', 'knock'); void this.ring.offsetWidth; this.ring.classList.add('pulse'); } s.m = m; this.mult.textContent = '×' + m; this.ring.dataset.m = m; }
     const f = run.flow >= .999 ? 1 : (run.flow * 5) % 1, d = Math.round(RING * (1 - (m >= 5 ? 1 : f))); if (d !== s.d) { s.d = d; this.arc.style.strokeDashoffset = d; }
     if (run.petals !== s.p) this.lives(run, s, view); const grown = run.petals < run.maxPetals ? Math.floor(run.regrow / run.petalCost * 12) : 0; if (grown !== s.g) { s.g = grown; this.petals.children[run.petals]?.style.setProperty('--grow', grown ? .22 + grown * .05 : 0); } if (run.feathers.length !== s.f) { const fresh = s.f !== undefined && view && !view.calm; s.f = run.feathers.length; [...this.feathers.children].forEach((e, i) => { const had = !e.classList.contains('lost'), has = run.feathers.includes(i); e.classList.toggle('lost', !has); if (has && !had && fresh) this.bring('feather', e, view); }); }
     if (this.endless) this.onward(run, s, view); const w = ((this.endless ? this.leg(run) : run.progress) * 100).toFixed(1); if (w !== s.w) { s.w = w; this.track.style.setProperty('--p', w + '%'); } const r = Math.round(run.colour * 100); if (r !== s.r) { s.r = r; this.track.style.setProperty('--r', r / 100); }
@@ -62,9 +62,11 @@ export class Hud {
   /** The endless way: lanterns, and the two rings as cards that can be read from far away. The one you are flying towards lights up. */
   onward(run, s, view) {
     if (run.lanterns !== s.l) { const won = run.lanterns - (s.l ?? run.lanterns), wait = won > 0 && view && !view.calm ? 620 : 0, n = s.l = run.lanterns, add = () => { this.count.textContent = n; if (!won) return; this.place.classList.remove('lit'); void this.place.offsetWidth; this.place.classList.add('lit'); }; if (won) this.wave(); clearTimeout(this.counting); if (wait) { for (let i = 0; i < won; i++) this.bring(won > 1 ? 'wildlamp' : 'lamp', this.place.firstChild, view, i * 130); this.counting = setTimeout(add, wait); } else add(); } if (run.storm !== s.storm) { s.storm = run.storm; this.root.classList.toggle('storm', run.storm); }
-    const f = run.course.fork, near = f && run.phase === 'run' && f.s - run.s < run.v * 3.6; if (near && this.choice !== f) { this.choice = f; for (const i of [0, 1]) { const storm = (i ? 1 : -1) === f.storm, e = this.sides[i]; e.classList.toggle('wild', storm); e.replaceChildren(h('span.what', {}, ...(storm ? [icon('wildlamp'), icon('wildlamp')] : [icon('petal')])), h('strong', {}, t(storm ? 'lamps.storm' : 'lamps.calm')), h('em', {}, t(storm ? 'lamps.stormNote' : 'lamps.calmNote'))); } this.fork.className = 'fork on'; s.at = null; }
+    const f = run.course.fork, near = f && run.phase === 'run' && f.s - run.s < run.v * 3.6; if (near && this.choice !== f) { this.choice = f; for (const i of [0, 1]) { const storm = (i ? 1 : -1) === f.storm, e = this.sides[i]; e.classList.toggle('wild', storm); e.replaceChildren(h('span.what', {}, ...(storm ? [icon('wildlamp'), icon('wildlamp')] : [icon('petal')])), h('strong', {}, t(storm ? 'lamps.storm' : 'lamps.calm')), h('em', {}, t('themes.' + f.themes[storm ? 1 : 0]))); } this.fork.className = 'fork on'; s.at = null; }
     if (near) { const at = run.x < f.x ? 0 : 1; if (at !== s.at) { s.at = at; this.sides.forEach((e, i) => e.classList.toggle('at', i === at)); } } else if (this.choice && (f !== this.choice || run.phase !== 'run')) { this.fork.className = 'fork' + (this.choice.taken === null ? '' : ' taken'); this.choice = null; }
   }
+  /** You have bumped into something: the ring takes the blow as long as there is any rhythm in it. */
+  knock() { if (!(this.state.m > 1)) return; this.ring.classList.remove('knock'); void this.ring.offsetWidth; this.ring.classList.add('knock'); }
   /** A part of the sky has its colours back: the line that shows your way lights up. */
   wave() { this.track.classList.remove('wave'); void this.track.offsetWidth; this.track.classList.add('wave'); }
   pop(text, points = 0, kind = '') { if (this.pops.length > 2) this.pops.shift().e.remove(); const e = h('div.pop' + (kind ? '.' + kind : ''), {}, h('span', {}, text), points ? h('em', {}, '+' + Math.round(points).toLocaleString('en-US')) : null); this.words.prepend(e); this.pops.push({ e, t: 0, life: kind === 'big' ? 1.7 : 1.15 }); }

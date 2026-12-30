@@ -1,7 +1,7 @@
 import { approach, clamp, lerp } from '../core/math.js';
 // A ghost is a sampled flight path, small enough for a link. Four samples a second:
 // speed byte, place byte, and a height byte only while airborne.
-export const RATE = 4, VERSION = { s: 1, f: 1, w: 3 };       // of the laws that the paths in a link were flown under
+export const RATE = 4, VERSION = { s: 2, f: 1, w: 6 };       // of the ways that the paths in a link were flown on
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 export function pack(bytes) { let out = ''; for (let i = 0; i < bytes.length; i += 3) { const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0), k = Math.min(3, bytes.length - i) + 1; for (let j = 0; j < k; j++) out += B64[(n >> (18 - j * 6)) & 63]; } return out; }
 export function unpack(text) { const out = []; for (let i = 0; i < text.length; i += 4) { let n = 0; const k = Math.min(4, text.length - i); for (let j = 0; j < 4; j++) { const v = j < k ? B64.indexOf(text[i + j]) : 0; if (v < 0) return null; n = (n << 6) | v; } for (let j = 0; j < k - 1; j++) out.push((n >> (16 - j * 8)) & 255); } return out; }

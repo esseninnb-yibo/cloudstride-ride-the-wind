@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.js';
-import { G, NOISE, OUT, PAINT, painted, texture } from './paint.js';
+import { G, handed, NOISE, OUT, PAINT, painted, texture } from './paint.js';
 import { WORLDS } from '../data/worlds.js';
 import { clamp, hash } from '../core/math.js';
 
@@ -11,11 +11,11 @@ const CLOUDS = [[.53, .68, .14, .30], [.45, .80, .20, .19], [.52, .87, .17, .12]
 export class Sky {
   constructor(scene, low = false) {
     this.low = low; this.world = -1; this.mix = 1; this.scale = new T.Vector2(1, 1);
-    this.uniforms = { uMap: { value: null }, uNext: { value: null }, uMix: { value: 0 }, uReady: { value: 0 }, uScale: { value: this.scale }, uPan: { value: new T.Vector2() }, uPush: { value: 0 }, uWash: { value: new T.Color(0xe1e7d3) }, uFlash: { value: 0 }, uBolt: { value: new T.Vector2() } };
+    this.uniforms = { uMap: { value: null }, uNext: { value: null }, uMix: { value: 0 }, uReady: { value: 0 }, uScale: { value: this.scale }, uPan: { value: new T.Vector2() }, uPush: { value: 0 }, uWash: { value: new T.Color(0xe1e7d3) }, uFlash: { value: 0 } };
     this.material = painted({
       uniforms: this.uniforms, depthTest: false, depthWrite: false,
       vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,.9999,1.);}',
-      fragmentShader: `uniform sampler2D uMap,uNext;uniform float uMix,uReady,uPush,uFlash;uniform vec2 uScale,uPan,uBolt;uniform vec3 uWash;varying vec2 vUv;${PAINT}${NOISE}
+      fragmentShader: `uniform sampler2D uMap,uNext;uniform float uMix,uReady,uPush,uFlash;uniform vec2 uScale,uPan;uniform vec3 uWash;varying vec2 vUv;${PAINT}${NOISE}
       void main(){vec2 uv=(vUv-.5)*uScale+.5+uPan;vec2 q=uv-vec2(.5,.6);float near=smoothstep(.10,.60,length(q*vec2(1.,1.2)));uv-=q*near*uPush;uv=clamp(uv,vec2(.002),vec2(.998));
        vec3 c=texture2D(uMap,uv).rgb;float n=fbm(uv*vec2(5.5,3.4)+3.);
        if(uMix>0.){vec3 d=texture2D(uNext,uv).rgb;float k=smoothstep(uMix*1.5-.5,uMix*1.5,n*.7+length(q)*.6);c=mix(d,c,k);}
@@ -23,13 +23,15 @@ export class Sky {
        float front=n*.62+length(q*vec2(1.25,1.))*.92,edge=uColour*1.62;float k=1.-smoothstep(edge-.26,edge+.02,front);
        vec3 col=mix(wash,c,k);col+=uAccent*smoothstep(0.,.12,k)*(1.-smoothstep(.12,.75,k))*.16;
        float w=front-uTide.y,crest=exp(-w*w*520.),wake=smoothstep(-.40,-.03,w)*(1.-smoothstep(-.03,.03,w)),g=dot(col,vec3(.3,.59,.11));col=mix(col,max(g+(col-g)*1.7,0.)*1.04,min(1.,wake*uTide.z));col=mix(col,uAccent*(.70+.75*l)+.08*l,min(.86,crest*uTide.z*.82));       // the wave: a golden crest, and behind it the colours glow for a moment
-       if(uStorm>0.){float roll=fbm(uv*vec2(3.6,6.4)+vec2(uTime*.045,-uTime*.014)),low=smoothstep(.75,.15,uv.y),g=dot(col,vec3(.3,.59,.11));vec3 dark=(col*.5+g*.5)*vec3(.22,.215,.38)*(.30+1.35*roll)+vec3(.004,.003,.018);dark=mix(dark,uFog,low*.45);float at=(vUv.x-.5-uBolt.x)*2.2;dark+=vec3(.52,.47,.95)*uBolt.y*(.12+roll*roll*1.6)*exp(-at*at);col=mix(col,dark,uStorm);}
+       if(uStorm>0.){float roll=fbm(uv*vec2(3.6,6.4)+vec2(uTime*.045,-uTime*.014)),low=smoothstep(.75,.15,uv.y),g=dot(col,vec3(.3,.59,.11));vec3 dark=(col*.5+g*.5)*vec3(.22,.215,.38)*(.30+1.35*roll)+vec3(.004,.003,.018);dark=mix(dark,uFog,low*.45);col=mix(col,dark,uStorm);}
        col=mix(uWash,col,uReady);col+=uAccent*uFlash*exp(-dot(q,q)*9.);gl_FragColor=vec4(col,1.);${OUT}}`,
     });
     this.mesh = new T.Mesh(new T.PlaneGeometry(2, 2), this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = -100; scene.add(this.mesh);
     this.scenery = new Scenery(scene, low); this.clouds = new Clouds(scene, this.uniforms, low);
   }
-  load(world) { return texture(url(world, this.low), { mip: false }); }
+  load(world) { return texture(url(world, this.low), { mip: false, quick: true }); }
+  /** The painting of another world, while you are still in this one. */
+  expect(world, renderer) { return handed(this.load(world), renderer); }
   /** Swap the painting at once, or let the next one bleed through. */
   async show(world, { now = true, long = 1.8 } = {}) {
     if (this.world === world && now) return true; this.world = world; const entry = this.load(world), ok = await entry.ready; if (this.world !== world || !ok) return !!ok;

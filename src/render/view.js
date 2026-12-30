@@ -12,6 +12,7 @@ import { Whale } from './whale.js';
 import { Finish } from './finish.js';
 import { Arc } from './arc.js';
 import { Shades } from './shade.js';
+import { Smoke } from './smoke.js';
 import { Storm, VIOLET } from './storm.js';
 import { Traveler, TRAVELERS } from './figure/traveler.js';
 import { figure } from './figure/model.js';
@@ -22,12 +23,13 @@ import { approach, clamp, lerp } from '../core/math.js';
 const BLOOM = [[0xfff3f0, 0xf6b7c5, 0xf7d879], [0xffffff, 0xfff1b0, 0xc4e48a], [0xf3fbff, 0xbfe6e2, 0xf4e3a8], [0x9ff3ff, 0xc9ffe4, 0x8fe6b8], [0xffab4a, 0xff8d5c, 0xffe0a0], [0xffffff, 0xf3dcff, 0xcfe9ff]];       // petals of the six worlds
 const SHADE = [0x9aa6b8, 0x93abb4, 0x8fa3aa, 0x5f8a90, 0x9a6f86, 0x6a72b8], LIT = [0xfff4dc, 0xfffbe8, 0xfff3d6, 0xd9f5ea, 0xffd9b0, 0xdfe6ff], DARK = { fog: new T.Color(0x35345a), lit: new T.Color(0xcdc9f2), shade: new T.Color(0x47446f) };
 /** Draws one run. It reads the simulation and never writes to it. */
+const FURLED = Object.freeze({ left: 0, right: 0, open: 0 });       // the wings have folded: the traveler lets their arms hang, whatever yours do
 export class View {
   constructor(canvas, { quality = 'auto', calm = false } = {}) {
     this.canvas = canvas; const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }); r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.NoToneMapping; r.autoClear = true; r.info.autoReset = true;
     const weak = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 3; this.preference = quality; this.weak = weak; this.box = null; this.pace = new Pace({ low: quality === 'low' || (quality === 'auto' && weak), size: (low) => this.dots(low) }); this.calm = calm;
     this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(52, 1, .1, 420); this.finish = new Finish(r); this.route = new Route(1, 1); this.time = 0; this.s = 0; this.dt = 0; this.yaw = 0; this.pitch = 0; this.progress = 0; this.eye = new T.Vector3(); this.delta = new T.Vector3(); this.last = new T.Vector3(); this.trauma = 0; this.kick = 0; this.veil = 0; this.veilGoal = 0; this.stride = 0; this.world = 0; this.flow = 0; this.colour = 0; this.camX = 0; this.camY = 0; this.roll = 0; this.fov = 52; this.orbit = 0; this.orbitGoal = 0; this.rush = 0; this.high = 0; this.hit = null;
-    this.sky = new Sky(this.scene, this.low); this.ground = new Ground(this.scene); this.lights = new Lights(this.scene); this.wind = new Wind(this.scene); this.trail = new Trail(this.scene); this.things = new Things(this.scene, this.low); this.fx = new Effects(this.scene, this.low); this.whale = new Whale(this.scene, this.low); this.arc = new Arc(this.scene); this.storm = new Storm(this.scene, this.low); this.shade = new Shades(this); this.hero = 0; this.heroGoal = 0; this.aside = 0; this.peek = null; this.px = this.py = 0; this.drain = this.tide = null; this.seed = new Windseed(this.scene, texture('./assets/things/windseed.webp').map);
+    this.sky = new Sky(this.scene, this.low); this.ground = new Ground(this.scene); this.lights = new Lights(this.scene); this.wind = new Wind(this.scene); this.trail = new Trail(this.scene); this.things = new Things(this.scene, this.low); this.fx = new Effects(this.scene, this.low); this.whale = new Whale(this.scene, this.low); this.arc = new Arc(this.scene); this.storm = new Storm(this.scene, this.low); this.smoke = new Smoke(this.scene, this.sky.clouds.uniforms, this.low); this.shade = new Shades(this); this.hero = 0; this.heroGoal = 0; this.aside = 0; this.peek = null; this.px = this.py = 0; this.drain = this.tide = null; this.seed = new Windseed(this.scene, texture('./assets/things/windseed.webp').map);
     this.shadow = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: glowMap(), color: 0x1b2f3a, transparent: true, opacity: .5, depthWrite: false, toneMapped: false })); this.shadow.renderOrder = 2; this.scene.add(this.shadow); this.v = new T.Vector3(); this.w = new T.Vector3(); this.frames = 0; this.p = {};
   }
   /** The traveler before stays until the new one has arrived. */
@@ -38,7 +40,7 @@ export class View {
   gather() { for (const { id } of TRAVELERS) figure(id).catch(() => {}); }
   /** Prepare a course. Resolves when its painting is on the easel. */
   async load(course, { seed = 1, traveler = 'aerin', cloak = 0 } = {}) {
-    const dressed = this.setTraveler(traveler, cloak); this.course = course; this.world = course.world; const first = this.worldAt(course.start?.s || 0); this.world = first; this.route = new Route(seed, WORLDS[first].bend); this.ground.reset(course, this.route); this.wind.reset(); this.trail.reset(); this.things.reset(); this.storm.reset(); this.s = 0; this.camX = this.camY = this.high = 0; this.colour = 0; this.progress = 0; this.tide = null; this.seed.first = true; this.seed.fly = []; this.fx.list = []; for (const r of this.fx.ribbons) r.p = []; this.paintWorld(first); await Promise.all([dressed, this.sky.show(first), this.things.ready]);
+    const dressed = this.setTraveler(traveler, cloak); this.course = course; this.world = course.world; const first = this.worldAt(course.start?.s || 0); this.world = first; this.route = new Route(seed, WORLDS[first].bend); this.ground.reset(course, this.route); this.wind.reset(); this.trail.reset(); this.things.reset(); this.storm.reset(); this.s = 0; this.camX = this.camY = this.high = 0; this.colour = 0; this.progress = 0; this.tide = null; this.seed.first = true; this.seed.fly = []; this.fx.list = []; for (const r of this.fx.ribbons) r.p = []; this.paintWorld(first); await Promise.all([dressed, this.sky.show(first), this.things.ready, this.things.expect(course, this)]);
   }
   /** What you will meet gets ready while you read the title, a little at a time: shaders compile beside the game, pictures go to the graphics card. None of it is shown. more: whether there is time for it; a ride that has begun comes first. */
   async prepare(run, more) {
@@ -48,6 +50,8 @@ export class View {
     for (let s = 0; s < end; s += 100) { await rest(); if (!more() || this.course !== c) break; there.s = s; for (const m of makers) m.update(there, run, WORLDS[this.world].wind); await ready(stage); }
     for (const m of makers) m.reset();
   }
+  /** On the endless way: where you will be after the next two rings, made ready while you still run through this world. */
+  foresee(world) { this.sky.expect(world, this.renderer); this.ground.expect(world, this.renderer); }
   /** Back to the first step of the same course. */
   restart() { this.ground.reset(this.course, this.route); this.wind.reset(); this.trail.reset(); this.things.reset(); this.storm.reset(); this.s = 0; this.camX = this.camY = this.high = 0; this.seed.first = true; this.seed.fly = []; this.fx.list = []; for (const r of this.fx.ribbons) r.p = []; this.trauma = 0; this.tide = null; const w = this.worldAt(this.course.start?.s || 0); if (w !== this.world) { this.paintWorld(w); this.sky.show(w, { now: false, long: .9 }); } }
   setQuality(q) { this.preference = q; this.low = q === 'low' || (q === 'auto' && this.weak); this.scale = 1; this.pace.clear(); }
@@ -80,10 +84,10 @@ export class View {
     r.place(s, lx, ly - (run.floor && run.grounded ? (lx - run.floor.x) * Math.sin(tilt) : 0), tr.root.position); this.delta.copy(tr.root.position).sub(this.last); if (this.delta.length() > 6) this.delta.set(0, 0, 0); this.last.copy(tr.root.position); const turn = clamp(run.vx * .055, -.3, .3) + at.yaw; tr.root.rotation.set(0, -turn, 0); tr.root.scale.setScalar(1);
     this.stride += run.grounded || run.phase === 'finish' ? run.v * dt * (run.v > 3 ? 1.2 : 1.7) : dt * 3; const want = {}, moving = run.v > .8; if (run.phase === 'lost') want[run.spouted ? 'leap' : 'tumble'] = 1; else if (run.phase === 'finish' && run.timer > .9) { want[you ? 'follow' : 'cheer'] = 1; } else if (run.phase === 'rest' && run.v < 1.4) want[you ? 'follow' : this.heroGoal ? 'idle' : 'cheer'] = 1; else if (run.stagger > 0) want.hit = 1; else if (run.sky && !run.grounded) want[run.gliding ? 'soar' : run.vy < -.6 || run.fold > .2 ? 'dive' : 'soar'] = 1; else if (run.gliding) want.glide = 1; else if (!run.grounded) want[run.vy > 1 ? 'leap' : 'fall'] = 1; else if (still) want[cheer ? 'cheer' : you ? 'follow' : 'idle'] = 1; else { const low = want.duck = clamp(run.low * 1.6), up = 1 - low; want.ride = clamp(run.ride * 1.4 - .3) * up; want.run = moving ? up - want.ride : 0; want.idle = moving ? 0 : up; }
     const swallowed = run.phase === 'lost' && run.timer > 1.12 && run.timer < 1.52 || run.phase === 'over' && run.petals <= 0 && !run.result?.won; tr.root.visible = this.seed.g.visible = !swallowed; if (run.phase === 'lost') { tr.root.rotation.z = -run.side * Math.min(1, run.timer) * .5; if (run.timer > 1.5) tr.root.rotation.set(-.3, -turn, 0); }
-    tr.update(dt, { want, speed: run.v, vx: run.vx, vy: run.grounded ? 0 : run.vy, lean: run.lean, wind: run.windForce, flow: run.flow, time: this.time, stride: this.stride, calm: still && !cheer, light: this.low, you: cheer ? null : you });
+    tr.update(dt, { want, speed: run.v, vx: run.vx, vy: run.grounded ? 0 : run.vy, lean: run.lean, wind: run.windForce, flow: run.flow, time: this.time, stride: this.stride, calm: still && !cheer, light: this.low, you: cheer ? null : you && run.furled ? FURLED : you });
     const ground = run.phase === 'lost' ? null : run.floorAt(s, lx, .3); this.shadow.visible = !!ground; if (ground) { r.place(s, lx, .02 - (lx - ground.x) * Math.sin(tilt) + (run.y < .02 ? .01 : 0), this.shadow.position); const k = 1 / (1 + ly * .45); this.shadow.rotation.set(-Math.PI / 2, 0, 0); this.shadow.scale.set(1.25 * (1.3 - .3 * k), 1.0 * (1.3 - .3 * k), 1); this.shadow.material.opacity = .62 * k; }
     G.uPlayer.value.copy(tr.root.position); this.cameraRig(dt, run, s, lx, ly, at, still);
-    this.ground.update(run, s); this.lights.update(this, run); this.wind.update(this, run, WORLDS[this.world].wind); this.trail.update(this, run); this.things.update(this, run); this.arc.update(dt, this, run); this.storm.update(dt, this, run); this.shade.update(dt, this, run); this.seed.update(dt, this, tr.root.position, this.flow, run.lean, run.low); this.fx.update(dt, this, run, tr); this.whale.update(this, run, (run.lostX || 0) + (run.side || 0) * 1.4); this.sky.update(dt, this);
+    this.ground.update(run, s); this.lights.update(this, run); this.wind.update(this, run, WORLDS[this.world].wind); this.trail.update(this, run); this.things.update(this, run); this.arc.update(dt, this, run); this.storm.update(dt, this, run); this.smoke.update(this, run); this.shade.update(dt, this, run); this.seed.update(dt, this, tr.root.position, this.flow, run.lean, run.low); this.fx.update(dt, this, run, tr); this.whale.update(this, run, (run.lostX || 0) + (run.side || 0) * 1.4); this.sky.update(dt, this);
     this.veil = approach(this.veil, this.veilGoal, 5, dt); if (this.linked !== this.course) { this.linked = this.course; this.finish.link(this.scene, this.camera); } this.finish.render(this.scene, this.camera, { rush: this.calm || this.low ? 0 : this.rush, veil: this.veil });
   }
   /** A wave of light sets out from you, runs along the path and up into the sky, and takes the colour with it. to: how much of the sky it fills. */
@@ -131,7 +135,7 @@ export class View {
       case 'under': fx.spark(this.w.copy(p).setY(p.y + 1.1), { n: this.low ? 8 : 16, speed: 4, up: .5, size: .24, life: .6, tone, bright: 1.7, spread: 1.4, along }); this.kick = Math.max(this.kick, .3); break;
       case 'duck': fx.spark(feet, { n: 10, speed: 2.6, up: .5, size: .26, life: .45, tone, bright: 1.1, spread: .7, along }); break;
       case 'close': fx.spark(this.w.copy(p).setY(p.y + 1.1), { n: 8, speed: 3, up: .4, size: .16, life: .4, tone: 0xffffff, along }); break;
-      case 'bump': this.shake(.62); fx.spark(this.w.copy(p).setY(p.y + 1.1), { n: 18, speed: 4, up: 1.6, size: .26, life: .8, tone: e.what === 'bird' ? 0x9fe0d0 : e.what === 'fence' ? 0xd9ccff : 0xe8dcc0, bright: e.what === 'fence' ? 2 : .95, kind: e.what === 'fence' ? 0 : 1, along }); break;
+      case 'bump': this.shake(.62); fx.spark(this.w.copy(p).setY(p.y + 1.1), { n: 18, speed: 4, up: 1.6, size: .26, life: .8, tone: e.what === 'bird' ? 0x9fe0d0 : 0xe8dcc0, bright: .95, kind: 1, along }); break;
       case 'fall': this.shake(.3); break;
       case 'spout': this.shake(.35); fx.spark(p, { n: 40, speed: 5, up: 6, size: .5, life: 1.1, tone: 0xd9f6ff, bright: 1.1, spread: 1.4, gravity: -7 }); break;
       case 'caught': fx.ring(feet, 0xd9f6ff, 3.5); break;
@@ -139,8 +143,7 @@ export class View {
       case 'petal': fx.spark(this.w.copy(p).setY(p.y + 1.2), { n: 16, speed: 2.6, up: 1.6, size: .30, life: 1.2, tone: 0xffb8cc, bright: 1.1, kind: 1, along }); break;
       case 'mark': if (e.id === 'whale') this.whale.show(this, run); break;
       case 'bloom': this.wave(run.colour); if (!this.calm) this.kick = Math.max(this.kick, .22); this.petals(run, this.low ? 12 : 30); fx.ring(feet, a, 6); break;
-      case 'fork': fx.spark(p, { n: 34, speed: 6, up: 1, size: .28, life: .9, tone: e.storm ? VIOLET : tone, bright: 1.9, spread: 2, along }); fx.ring(this.w.copy(p).setY(p.y + 1), e.storm ? VIOLET : a, 8, { flat: false, camera: this.camera }); this.kick = Math.max(this.kick, .7); if (e.storm) this.storm.next = .5; break;
-      case 'strike': this.route.place(e.s, e.x, 1.2, this.w); this.storm.flash(this.calm ? .2 : .75, 0); this.shake(.24); fx.spark(this.w, { n: this.low ? 12 : 26, speed: 6, up: 2.4, size: .2, life: .6, tone: 0xd9ccff, bright: 2.2, along }); fx.ring(this.w.setY(this.w.y - 1.1), VIOLET, 5); break;
+      case 'fork': fx.spark(p, { n: 34, speed: 6, up: 1, size: .28, life: .9, tone: e.storm ? VIOLET : tone, bright: 1.9, spread: 2, along }); fx.ring(this.w.copy(p).setY(p.y + 1), e.storm ? VIOLET : a, 8, { flat: false, camera: this.camera }); this.kick = Math.max(this.kick, .7); break;
       case 'lantern': this.sky.uniforms.uFlash.value = this.calm ? .5 : 1; this.kick = .8; this.wave(1, { long: 2.2, strong: 1.25 }); this.petals(run, this.low ? 24 : 70, 4); fx.ring(feet, a, 9); break;
       case 'finish': this.sky.uniforms.uFlash.value = 1.2; this.kick = .6; this.wave(1, { long: 2.4, strong: 1.25 }); this.petals(run, this.low ? 24 : 70, 9); break;
     }

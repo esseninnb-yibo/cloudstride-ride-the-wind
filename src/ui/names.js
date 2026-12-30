@@ -25,7 +25,12 @@ const said = (list, i) => list[i][language() === 'zh' ? 1 : 0];
 export const placeName = (i) => said(STRINGS.places, i);
 /** People who take turns are called by the colour of their cloak. */
 export const playerName = (i) => STRINGS.party.names[language() === 'zh' ? 1 : 0][i];
+/** A small leaf beside the name of whoever has flown gently. */
+export const eased = (ride) => { if (ride.level !== 'gentle') return null; const e = icon('leaf'); e.classList.add('eased'); e.setAttribute('role', 'img'); e.setAttribute('aria-label', t('level.gentle')); return e; };
 /** A stage is a skyway (s), a flight (f) or the endless windway (w). */
+/** The paths or the flights: their name, what you do there, and how far you have come. */
+export const rowOf = (kind) => t(kind === 'f' ? 'glides' : 'skyways');
+export const rowNote = (save, kind) => { const n = save.done(kind); return t('row.' + kind) + (n ? ` · ${n}/${save.stages(kind).length}` : ''); };
 export const nameOf = (kind, id) => (kind === 'w' ? t('windway') : said(kind === 'f' ? STRINGS.flights : STRINGS.places, id));
 export const lineOf = (kind, id) => said(kind === 'f' ? STRINGS.flightLines : STRINGS.lines, id);
 export const endingOf = (kind, id) => said(kind === 'f' ? STRINGS.flightEndings : STRINGS.endings, id);

@@ -24,7 +24,7 @@ export const TALK = {
     bloom: [['Look. The colour is coming back.', '看，颜色回来了。'], ['Every light helps. Keep going.', '每一点光都有用。继续。']],
     lantern: [['One more light.', '又亮了一盏。'], ['That should help somebody find their way.', '这下，迷路的就能找到方向了。']],
     storm: [['Storm it is. Stay close.', '那就闯风暴。跟紧了。'], ['I like a bit of weather.', '有点风雨，挺好。']],
-    strike: [['Felt that one in my teeth.', '震得我牙都麻了。']],
+    smoke: [['Can\'t see a thing. Trust the light.', '什么都看不见。相信手里的光。']],
     under: [['Heads down. That\'s the trick.', '低头。诀窍就是低头。'], ['Whoever built this was not very tall.', '造这个的人，个子一定不高。']],
     taken: [['I\'ve got it. Let\'s go.', '接到了。走吧。']],
     kin: [['Look. It isn\'t alone any more.', '看，它不再孤单了。']],
@@ -49,7 +49,7 @@ export const TALK = {
     bloom: [['The sky remembers. Look!', '天空想起来了。你看！'], ['It\'s waking up. Can you see it?', '它醒过来了。看见了吗？']],
     lantern: [['It\'s awake. Hear it humming?', '它醒了。听见它在哼歌吗？'], ['Somewhere, somebody sees this light.', '在很远的地方，有谁看见了这盏灯。']],
     storm: [['The sky is angry. Stay with me.', '天空生气了。别离开我。'], ['Even storms get tired. Come on.', '风暴也会累的。走吧。']],
-    strike: [['Oh! So loud!', '啊！好响！']],
+    smoke: [['It\'s all right. The light knows the way.', '没事的。光认得路。']],
     under: [['The wind went right over our heads.', '风从我们头顶上过去了。'], ['Small as a mouse... and through.', '缩成一只小老鼠……过去啦。']],
     taken: [['It\'s so warm. I\'ll keep it safe.', '好暖。我会护好它的。']],
     kin: [['They found each other. Listen!', '它们找到彼此了。你听！']],
@@ -73,22 +73,22 @@ export const TALK = {
     won: [['Yes! Yes! Yes!', '耶！耶！耶！'], ['First place! Wait, who else was flying?', '第一名！等等，还有别人在飞吗？']],
     bloom: [['Ha! It works! Look at that!', '哈！真的有用！快看！'], ['More! Give it more light!', '再来！多给它一点光！']],
     lantern: [['Boom! Lit!', '嘭！亮了！'], ['Next one! Where\'s the next one?', '下一盏！下一盏在哪儿？']],
-    storm: [['Yes! The scary one!', '好耶！吓人的那个！'], ['Come on, thunder! Is that all you\'ve got?', '来呀，打雷呀！就这点本事？']],
-    strike: [['Ha! Missed!', '哈！没打中！']],
+    storm: [['Yes! The scary one!', '好耶！吓人的那个！'], ['Come on, storm! Is that all you\'ve got?', '来呀，风暴！就这点本事？']],
+    smoke: [['Who turned the world off?', '谁把世界关掉啦？']],
     under: [['Can\'t catch me down here!', '我蹲着呢，抓不到我！'], ['My hair! It touched my hair!', '我的头发！碰到我头发了！']],
     taken: [['My turn! My turn!', '到我啦！到我啦！']],
     kin: [['A whole family! Hello, all of you!', '一大家子！你们好呀！']],
   },
 };
 
-/** The whale swims along near the end of every ride, and the traveler finds out a little more about it: twelve moments in the order of the journey. */
+/** The whale swims along near the end of every ride, and the traveler finds out a little more about it: twelve moments, world by world, on the path and then above it. You choose what you ride, so each of them has to make sense without the one before. */
 export const WHALE = {
   aerin: [
     ['There. Down in the clouds. That\'s the whale.', '看，在云海里。那就是云鲸。'], ['It\'s watching us. It doesn\'t look angry.', '它在看我们。好像没有生气。'],
     ['It\'s back. I think it\'s following us.', '它又来了。它好像一直跟着我们。'], ['Every time we fall, it brings us back. Why would it do that?', '每次我们掉下去，它都把我们送回来。为什么呢？'],
     ['Look at the carvings. Whales. A whole family of them.', '看这些雕刻。是云鲸，一大家子。'], ['These gates are huge. They were built for whales.', '这些拱门好大。原来是给云鲸造的。'],
     ['I can\'t see it in here. But I can hear it.', '雾里看不见它。可是我听得见。'], ['It keeps calling. And nobody calls back.', '它一直在呼唤，却没有谁回答。'],
-    ['Maybe it got scared, and took one big breath.', '也许它是害怕了，才吸了那么大一口气。'], ['And it\'s still holding it. All this time.', '而且一直憋着，憋到现在。'],
+    ['Maybe it got scared, and took one big breath.', '也许它是害怕了，才吸了那么大一口气。'], ['It\'s still holding its breath. All this time.', '它还憋着那口气，一直憋到现在。'],
     ['Easy, big one. We\'ve brought the light.', '别怕，大家伙。我们把光带来了。'], ['You can breathe out now. We\'re right here.', '现在可以呼气了。我们就在这儿。'],
   ],
   lyra: [
@@ -116,7 +116,8 @@ export const GUIDE = {
   glide: { any: ['Hold on, and you glide.', '别松开，就能滑翔。'], body: ['Keep your arms open, and you glide.', '双臂一直张着，就能滑翔。'], hand: ['Keep your hand open, and you glide.', '手一直张着，就能滑翔。'] },
   wind: ['Wind from the side. Lean into it.', '旁边来风了。迎着它倾斜。'], sail: ['Spread your wings. From here on, the wind carries you.', '展开翅膀。从这里开始，风会托着你。'], ring: ['Follow the rings.', '跟着光环飞。'],
   flap: ['One beat of your wings, and you rise.', '扇一下翅膀，就会往上升。'], dive: { any: ['Fold your wings, and dive... then open them again!', '收起翅膀，俯冲……再张开！'], body: ['Arms down, and dive... then open them again!', '放下双臂，俯冲……再张开！'], hand: ['Close your hand, and dive... then open it again!', '握起手，俯冲……再张开！'] },
-  lift: ['Lean into the wind, and it lifts you.', '迎着风倾斜，风会把你托高。'], windway: ['Nobody has flown this wind before.', '今天的风，还没有人飞过。'],
+  lift: ['Lean into the wind, and it lifts you.', '迎着风倾斜，风会把你托高。'], windway: ['Nobody has flown this wind before.', '今天的风，还没有人飞过。'], smoke: ['Smoke ahead. Follow the light.', '前面有烟雾。跟着光走。'],
+  fold: { body: ['Arms down when you land... and open them again at the edge.', '落地就放下双臂……到边缘再张开。'], hand: ['Close your hand when you land... and open it again at the edge.', '落地就握拳……到边缘再张开。'] },
   duck: { any: ['Down low, and slip under it!', '压低身子，从下面钻过去！'], body: ['Squat down, and slip under it!', '蹲下去，从下面钻过去！'], hand: ['Dip your hand, and slip under it!', '手往下沉，从下面钻过去！'] },
   // in front of the camera
   come: { body: ['Stand right in front of the camera.', '站到摄像头正前方。'], hand: ['Hold one hand up to the camera.', '把一只手举到摄像头前。'] }, near: ['Take two steps back.', '往后退两步。'], still: { body: ['Now stand still for a moment. Arms down.', '站好，先别动。双臂放下。'], hand: ['Now make a loose fist, and hold still.', '轻轻握拳，停住。'] },
@@ -126,7 +127,7 @@ export const GUIDE = {
   ask: ['How many are you?', '几个人一起玩？'], first: [['Gold flies first.', '金色先飞。'], ['Blue flies first.', '蓝色先飞。'], ['Red flies first.', '红色先飞。'], ['Violet flies first.', '紫色先飞。']], turn: [['Gold, your turn!', '金色，到你了！'], ['Blue, your turn!', '蓝色，到你了！'], ['Red, your turn!', '红色，到你了！'], ['Violet, your turn!', '紫色，到你了！']],
   wins: [['Gold wins!', '金色赢了！'], ['Blue wins!', '蓝色赢了！'], ['Red wins!', '红色赢了！'], ['Violet wins!', '紫色赢了！']], tie: ['It\'s a tie!', '打成平手！'], how: ['One light for all of you, or a race?', '一起带一盏灯，还是比一比？'],
   // the endless way, alone or with one light for all of you
-  relay: ['One light, and all of you carry it.', '一盏灯，大家轮流带。'], lamp: ['Carry your light to the old beacon, and wake it.', '把光带到前面的风塔，点亮它。'], fork: ['Choose a ring. A storm lights two lanterns.', '选一个光环。风暴能点两盏灯。'], bolt: ['Lightning! Stay out of the glowing circles.', '要打雷了！绕开发亮的圆圈。'],
+  relay: ['One light, and all of you carry it.', '一盏灯，大家轮流带。'], lamp: ['Carry your light to the old beacon, and wake it.', '把光带到前面的风塔，点亮它。'], fork: ['Choose a ring. A storm lights two lanterns.', '选一个光环。风暴能点两盏灯。'],
   homes: ['A lost whale has seen your lights. It\'s coming home.', '一头迷路的云鲸看见了你的灯。它回家了。'], together: ['Look how far one small light can go, when you carry it together.', '看，一盏小小的灯，大家一起带，能走这么远。'],
 };
 

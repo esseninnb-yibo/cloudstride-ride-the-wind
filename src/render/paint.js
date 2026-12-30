@@ -23,14 +23,20 @@ const kinds = new Set();
 export function painted({ uniforms = {}, vertexShader, fragmentShader, ...rest }) {
   const m = new T.ShaderMaterial({ uniforms: { ...G, ...uniforms }, vertexShader, fragmentShader, toneMapped: false, ...rest }), kind = vertexShader + fragmentShader; if (!kinds.has(kind)) { kinds.add(kind); m.userData.shared = true; } return m;
 }
-const loader = new T.TextureLoader(), textures = new Map();
-export function texture(url, { mip = true } = {}) {
+const loader = new T.TextureLoader(), textures = new Map(), beside = !!globalThis.createImageBitmap && !!globalThis.navigator?.userAgentData;
+/** A picture that is unpacked beside the game, the right way up. Handed over like any other, a painted sky holds everything up for 50 ms, and image.decode() does not help; like this it is 7 (measured 2026-12-30). Only Chrome and its relatives do it well enough. */
+async function unpacked(url, map) { const answer = await fetch(url); if (!answer.ok) return null; map.image = await createImageBitmap(await answer.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); map.flipY = false; map.needsUpdate = true; return map; }
+const plain = (url, map) => new Promise((done) => { loader.load(url, (t) => { map.image = t.image; map.needsUpdate = true; done(map); }, undefined, () => done(null)); });
+/** quick: this picture is needed in the middle of a ride. */
+export function texture(url, { mip = true, quick = false } = {}) {
   if (!textures.has(url)) {
-    const entry = {}; entry.map = loader.load(url, (t) => entry.done?.(t), undefined, () => entry.done?.(null)); entry.ready = new Promise((r) => { entry.done = r; });
+    const entry = {}; if (quick && beside) { entry.map = new T.Texture(); entry.ready = unpacked(url, entry.map).catch(() => plain(url, entry.map)); } else { entry.map = loader.load(url, (t) => entry.done?.(t), undefined, () => entry.done?.(null)); entry.ready = new Promise((r) => { entry.done = r; }); }
     entry.map.colorSpace = T.SRGBColorSpace; if (!mip) { entry.map.generateMipmaps = false; entry.map.minFilter = T.LinearFilter; } entry.map.anisotropy = 4; textures.set(url, entry);
   }
   return textures.get(url);
 }
+/** Fetched, unpacked and handed to the graphics card before anybody needs it. Returns whether it is there. */
+export async function handed({ ready }, renderer) { const map = await ready; if (!map) return false; await map.image.decode?.().catch(() => {}); renderer?.initTexture(map); return true; }
 export function canvasMap(w, h, draw, { repeat = false } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', { willReadFrequently: true }), w, h);      // kept in memory: a graphics card that starts anew has forgotten what was drawn on it
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping; return t;

@@ -53,10 +53,11 @@ export class Input {
     const way = Math.abs(x) > .5 ? Math.sign(x) : 0; if (way && way !== this.padWas.way) this.onAction?.(way < 0 ? 'ArrowLeft' : 'ArrowRight', null); this.padWas.way = way; return { x, leap, low };
   }
   read(dt, run = null) {
-    const pad = this.pad(), k = this.keys, f = this.fingers; let want = 0, leap = false, open = false, low = false, rate = 15; if (run) { f.air = !run.grounded; f.sky = !!run.sky; f.wary = !!run.course?.obstacles.some((o) => hangs(o) && o.s > run.s && o.s < run.s + run.v * 1.6); } f.tilted = this.tilted;
+    const pad = this.pad(), k = this.keys, f = this.fingers; let want = 0, leap = false, open = false, low = false, wide = false, rate = 15; if (run) { f.air = !run.grounded; f.sky = !!run.sky; const beam = run.course?.obstacles.find((o) => hangs(o) && o.s > run.s && o.s < run.s + run.v * 1.6); f.wary = !!beam && !(run.floorAt && (!run.floorAt(run.s, run.x, .6) || run.edgeAhead(beam.s - run.s))); }       // not while there is still a gap to leap over
+    f.tilted = this.tilted; if (this.eye) this.eye.reader.wary = f.wary;
     // Whoever touches something steers. With hands off, the first clear move brings the camera back.
     if (this.eye) { const now = performance.now(), r = this.eye.reader; if (k.size || f.size || this.mouse.down || this.mouse.low || pad?.x || pad?.leap || pad?.low) this.handsAt = now; else if (this.scheme !== this.eye.kind && now - this.handsAt > 700 && (Math.abs(r.lean) > .35 || r.held || r.down)) this.use(this.eye.kind); }
-    if (this.watched) { const r = this.eye?.reader; want = r?.lean || 0; leap = !!r?.held; low = !!r?.down; rate = 30; }
+    if (this.watched) { const r = this.eye?.reader; want = r?.lean || 0; leap = !!r?.held; low = !!r?.down && !(this.scheme === 'hand' && !f.wary && run?.grounded && run.edgeAhead?.(run.v * .5)); wide = !!r?.wings; rate = 30; }       // a hand that flicks open at an edge often nods as well: there it means the leap
     else if (this.scheme === 'keys') { want = (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0); leap = k.has('leap'); low = k.has('down'); }
     else if (this.scheme === 'pad' && pad) { want = clamp(pad.x * 1.1, -1, 1); leap = pad.leap; low = pad.low; rate = 30; }
     else if (this.scheme === 'mouse') { const o = (this.mouse.x - innerWidth / 2) / (Math.min(innerWidth, 1400) * .24); want = Math.abs(o) < .08 ? 0 : clamp(o, -1, 1); leap = this.mouse.down || k.has('leap'); low = this.mouse.low || k.has('down'); rate = 24; }
@@ -64,6 +65,6 @@ export class Input {
     // Going down closes the cloak: in open sky for as long as you hold it, over the path until you open it anew, or you would leap again as soon as you land.
     if (!leap) this.cut = false; else if (low && !this.watched && run && !run.grounded) { if (!run.sky) this.cut = true; leap = open = false; } if (this.cut) leap = false;
     if (this.coast > 0) { this.coast = leap || open ? 0 : this.coast - dt; open = true; }
-    this.lean = Math.abs(want - this.lean) < .004 ? want : approach(this.lean, want, rate, dt); return { lean: this.lean, leap, open, down: low };
+    this.lean = Math.abs(want - this.lean) < .004 ? want : approach(this.lean, want, rate, dt); return { lean: this.lean, leap, open, down: low, wide };
   }
 }

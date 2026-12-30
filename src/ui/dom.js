@@ -17,9 +17,9 @@ export const ICONS = {
   body: svg(`<circle ${line} cx="12" cy="5.600" r="2.200"/><path ${line} d="M2.800 9.200 8.600 10h6.800l5.800-.8M8.900 10.200l.8 5.300-1.600 5.300M15.100 10.200l-.8 5.300 1.600 5.300"/>`),
   two: svg(`<circle ${line} cx="8.300" cy="8.200" r="2.700"/><path ${line} d="M2.900 19c.3-3.700 2.400-5.700 5.400-5.700s5.100 2 5.400 5.700"/><circle ${line} cx="16.600" cy="7.200" r="2.200"/><path ${line} d="M15 12.200c3.400-.900 5.900 1.100 6.200 5"/>`),
   wings: svg(`<path ${line} d="M12 10.500C9.500 7 5.800 5.800 2.600 6.300c.6 4.700 3.700 7.200 8 7.200M12 10.500c2.500-3.500 6.200-4.700 9.400-4.200-.6 4.700-3.700 7.200-8 7.200M12 8.200v8.600M10 19.200l2-2.400 2 2.400"/>`),
+  leaf: svg(`<path ${line} d="M6.300 17.700C3.400 11 8.600 4.600 20 4.300c.2 10.800-6.300 16.600-13.700 13.400zM3.800 20.600c2.300-4.800 5.600-8.200 10.200-10.700"/>`),
   petal: painted(0), nopetal: painted(1), lamp: painted(2), wildlamp: painted(3), feather: painted(4), nofeather: painted(5), star: painted(6), nostar: painted(7),
   whale: '<svg viewBox="0 0 48 24" aria-hidden="true"><path class="skin" d="M2.500 12.600C4.200 6.800 10.600 3.800 18 4.200c8 .4 13.600 4.300 18.600 6.900 1.900 1 3.800 1 5-.1C40.800 8.700 40.800 6.300 42 4.300c1.300 1.300 2.300 2.900 2.700 4.700 1-.900 2-1.500 3-1.700-.3 3.900-2.500 7.100-6.300 8.300-3.300 1-6.900.9-9.900 1.900-2 .7-3.700 1.700-5.700 2.200l1.500 3.800c-3.500-.200-6.200-1.500-7.800-3.500-7.800.300-14.300-1.900-17-7.400z"/><circle class="eye" cx="10.500" cy="11.500" r="1.200"/></svg>',
-  bolt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="flash" d="M14 1.800 4.800 13.600h5.600L8.600 22.200 19 9.700h-6z"/></svg>',
   rule: '<svg class="rule" viewBox="0 0 240 16" aria-hidden="true"><path d="M2 8h88M150 8h88" stroke="currentColor" stroke-width="1"/><path d="M96 8c7 0 9-5 15-5 5 0 6 4 9 5 3-1 4-5 9-5 6 0 8 5 15 5M120 2.500 124.500 8 120 13.500 115.500 8z" fill="none" stroke="currentColor" stroke-width="1.200"/></svg>',
 };
 export const icon = (name) => { const s = document.createElement('span'); s.className = 'icon'; s.innerHTML = ICONS[name]; return s; };

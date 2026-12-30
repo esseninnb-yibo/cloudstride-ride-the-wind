@@ -14,13 +14,29 @@ export const TEETER = .62;              // seconds to lean back in from the edge
 export const DUCK = Object.freeze({ down: .13, up: .20, least: .5, late: .07, turn: .3, drop: 2.2 });       // crouching: seconds to go down and to come up, how long it lasts at least, how late it still counts, how much slower you turn, and how much faster you fall
 /** In front of a camera the wind helps you home: much on the first stage, little on the last ones, a bit more after each fall. On the endless path it never grows: a record is a record. When several people take turns, everybody gets the same. */
 export const HELP = Object.freeze({ stage: [.75, .45, .35, .3, .25, .2], fall: .15, endless: .35, turns: .6 }), helping = (course, falls) => (course.endless ? HELP.endless : course.turns ? HELP.turns : clamp(HELP.stage[course.world] + HELP.fall * falls));
+/**
+ * Two ways to fly, and nothing else to adjust. gentle forgives: arms that stay open leap by themselves at every edge, a bump costs nothing but rhythm, and in front of a camera a soft kerb and all of the helping wind keep you on the path. It earns two stars at most.
+ * standard wants to be flown. fold: so many seconds after you have landed the wings fold, and only arms that come down first can open them again (in front of a camera; a key is a tap anyway). hurts: whoever bumps with no more rhythm than ×tough loses a petal, and then has rest seconds of peace. graze: a camera is not exact, so metres of touching something beside the path that do not count there.
+ * carry: in front of a camera the path holds you for a moment beyond its edge, because a camera tells late that your arms are open. Whether that moment may also carry somebody across who never opens them.
+ * kerb and help: how much is left of the soft kerb and of the wind that helps you home. toe: how much of the moment on tiptoe is left, and sure: how much of that for whoever has keys, a mouse or a pad, for a thumb on glass needs all of it.
+ * What makes up for the delay of a camera (patience) is no help, and the same everywhere.
+ */
+export const LEVELS = Object.freeze({
+  gentle: Object.freeze({ fold: Infinity, hurts: false, tough: 0, rest: 0, graze: 0, carry: true, kerb: 1, help: 1, toe: 1, sure: 1, stars: 2 }),
+  standard: Object.freeze({ fold: 1, hurts: true, tough: 1, rest: 4, graze: .2, carry: false, kerb: 0, help: .7, toe: 1, sure: .65, stars: 3 }),
+});
+/** What standard still forgives, from the first stage to the last: the wind lets go of your hand, a little more on every path and in every sky. In the last world and on the endless way it has let go, and every bump and every step beside the path counts. */
+export const LADDER = Object.freeze({ tough: [1, 2, 3, 3, 4, 5], rest: [4, 4, 3, 2.5, 2, 0], graze: [.2, .2, .18, .15, .1, 0], help: [.7, .7, .65, .5, .3, 0], toe: [1, .95, .9, .75, .5, 0] });
+const RUNGS = LADDER.tough.map((_, i) => Object.freeze({ ...LEVELS.standard, ...Object.fromEntries(Object.entries(LADDER).map(([k, v]) => [k, v[i]])) }));
+/** The rules that count on a course. The first path is the same for everybody, and in the short rounds of a party nobody has to be good. Whoever wants standard in the middle of a gentle ride is held as on the first stage, for the ground stays as narrow as it is. */
+export const lawOf = (course, level) => (course.easy || level === 'gentle' ? LEVELS.gentle : RUNGS[course.endless && !(course.crew > 1) ? 5 : course.turns || course.endless || course.slim ? 0 : clamp(course.world, 0, 5)]);
 /** The colours come back in waves, one at each of these shares of the light. Between two waves they only seep in. */
 export const WAVES = Object.freeze([.05, .15, .28, .44, .62, .82]);
 const LAST = .77, SEEP = .3, SPELL = 2.4;       // after the last wave the rim of the sky is still pale: that is for the arrival. And between two waves there are at least so many seconds
 const HOME = { room: .3, far: 1.7, pull: 26 };       // metres inside the edge that feel safe, metres beside it that can still be saved, strength of the helping wind
 
 /**
- * Fixed-step, deterministic run. Input is { lean: -1..1, leap: held?, open?, down? } per step. open holds the cloak open like a held leap, but never starts one: a thumb that comes back to the glass in the air. down: crouch.
+ * Fixed-step, deterministic run. Input is { lean: -1..1, leap: held?, open?, down?, wide? } per step. open holds the cloak open like a held leap, but never starts one: a thumb that comes back to the glass in the air. down: crouch. wide: a camera sees both arms stretched out to the sides.
  * Nothing here knows about the screen, sound or real time.
  */
 export class Run {
@@ -29,14 +45,15 @@ export class Run {
    * grace, 0 to 1, is how much the wind helps you home: a soft kerb, a longer moment on tiptoe, and a hand under your cloak when you come down just beside the path.
    * mercy: the ride never ends before the beacon. A fall costs a petal while there is one, and the whale sets you down behind the place where you fell. For players who take turns: nobody is out, nobody is stuck.
    * relay: on the endless way you come to rest at every lantern, and somebody else takes the light from there (takeOver).
+   * level: gentle or standard, see LEVELS. glass: whether a thumb steers, or a tilted phone.
    */
-  constructor(course, { traveler = 'aerin', petals = PETALS, relaxed = false, lessons = null, patience = 0, grace = 0, mercy = false, relay = false } = {}) {
+  constructor(course, { traveler = 'aerin', petals = PETALS, level = 'standard', lessons = null, patience = 0, grace = 0, glass = false, mercy = false, relay = false } = {}) {
     this.course = course; this.traits = TRAVELER[traveler] || TRAVELER.aerin; this.travelerId = traveler;
-    this.relaxed = relaxed; this.pace = relaxed ? .84 : 1; this.kerb = relaxed ? 1.4 : course.kerb;
-    this.patience = patience; this.grace = grace; this.mercy = mercy; this.steps = 0; this.time = 0; this.carry = 0; this.phase = 'run'; this.timer = 0; this.events = [];
+    this.rule(level); this.eased = false; this.spread = 0; this.furled = this.winged = false; this.hurt = -99; this.hurts = 0;       // whether any part was flown gently; seconds with open arms since the landing, whether the wings have folded because of it; when a bump last cost a petal, and how often
+    this.patience = patience; this.grace = grace; this.glass = glass; this.mercy = mercy; this.steps = 0; this.time = 0; this.carry = 0; this.phase = 'run'; this.timer = 0; this.events = [];
     const from = course.start || { s: 0, x: 0 }; this.s = from.s; this.v = course.speedAt(from.s) * .55; this.x = from.x; this.vx = 0; this.y = 0; this.vy = 0;
     this.lean = 0; this.leanV = 0; this.grounded = true; this.air = 0; this.gliding = false; this.edgeFall = false; this.sailing = false;
-    this.sinceFloor = 0; this.leapWish = 0; this.leapHeld = false; this.leapt = false; this.windForce = 0; this.zone = null; this.floor = null;
+    this.sinceFloor = 0; this.brink = 0; this.slipped = false; this.leapWish = 0; this.leapHeld = false; this.leapt = false; this.windForce = 0; this.zone = null; this.floor = null;
     this.ride = 0; this.rideScore = 0; this.rideTime = 0; this.surge = 0; this.inDraft = false; this.teeter = 0; this.teeterSide = 0; this.saveRest = 0; this.stagger = 0; this.guard = 0;
     this.flow = 0; this.idle = 0; this.score = 0; this.light = 0; this.regionLight = 0; this.wave = 0; this.waved = -SPELL; this.regrow = 0; this.regrown = 0; this.petals = petals; this.maxPetals = petals;
     this.feathers = []; this.falls = 0; this.bumps = 0; this.perfects = 0; this.rides = 0; this.ridden = 0; this.closeCalls = 0; this.bestMult = 1; this.chain = 0; this.bestChain = 0; this.chainTimer = 0;
@@ -46,6 +63,10 @@ export class Run {
     this.relay = relay; this.lanterns = 0; this.strung = []; this.storm = false; this.storms = 0; this.home = false; this.leaps = 0; this.low = 0; this.tuck = 0; this.downHeld = this.spent = this.meant = false; this.ducks = 0; this.unders = 0; this.ceiling = null;       // the endless way: lanterns lit, what each of them was worth, whether a storm blows, storms chosen, whether the lantern of this world burns; and crouching: how low you are, 0 to 1, how long you stay so at least, how often you went down, how many things you slipped under, and one that is just above you
     if (course.start) { for (const l of course.lanterns) if (l.s < this.s) this.passed.add(l); this.home = true; for (const k of ['prompt', 'mark']) while (course[k + 's'][this.cursor[k]]?.s < this.s) this.cursor[k]++; }       // whoever sets out from a lantern has its light, and all that lies behind it has been
   }
+  /** Which level counts from now on. It may change on the way: on the pause page, or with the next player of a relay. */
+  rule(level) { this.level = LEVELS[level] ? level : 'standard'; this.law = lawOf(this.course, this.level); if (this.course.endless) this.course.gentle = this.level === 'gentle'; }       // the next leg of the endless way is laid for it
+  /** How much the wind helps you home, 0 to 1. */
+  get aid() { return this.grace * this.law.help; }
   get multiplier() { return 1 + Math.min(4, Math.floor(this.flow * 5 + 1e-9)); }
   get progress() { return this.course.endless ? 0 : clamp(this.s / this.course.length); }
   get restored() { return this.course.endless ? clamp(this.regionLight / 95) : clamp(this.light / (this.course.maxLight * .92)); }
@@ -84,12 +105,12 @@ export class Run {
   tick(delta, input) {
     if (!(delta > 0)) return;
     // Time leans in with you: a lesson waits, and the edge gives a heartbeat more.
-    this.carry += Math.min(delta, .1) * this.pace * this.slow * (this.teeter > 0 ? .72 : 1);
+    this.carry += Math.min(delta, .1) * this.slow * (this.teeter > 0 ? .72 : 1);
     while (this.carry >= MOVE.step - 1e-9 && this.phase !== 'over') { this.step(input); this.carry -= MOVE.step; }
   }
   step(input) {
-    const dt = MOVE.step; this.steps++; this.time = this.steps * dt; this.timer += dt; this.course.ensure(this.s);
-    const leap = !!input.leap, held = leap || !!input.open, pressed = leap && !this.leapHeld; this.leapHeld = leap;
+    const dt = MOVE.step; this.steps++; this.time = this.steps * dt; this.timer += dt; this.eased ||= this.level === 'gentle'; this.course.ensure(this.s);
+    const leap = !!input.leap, held = leap || !!input.open, pressed = leap && !this.leapHeld; this.leapHeld = leap; this.winged = !!input.wide;
     this.leapWish = pressed ? MOVE.buffer : Math.max(0, this.leapWish - dt); this.crouch(!!input.down && this.phase === 'run', held, dt);
     if (this.phase === 'run') this.move(clamp(input.lean || 0, -1, 1), held, pressed, dt);
     else if (this.phase === 'lost') this.fallStep(dt);
@@ -121,7 +142,7 @@ export class Run {
     if (floor) {
       push += Math.sin(this.slope(floor)) * 10;
       if (floor.sway) this.x += Math.cos(this.time * floor.sway.freq + floor.sway.phase) * floor.sway.amp * floor.sway.freq * dt;
-      const kerb = Math.max(this.kerb, this.grace); if (kerb) {      // a soft kerb for first steps, gentle mode and the camera: it slows, never steers for you
+      const kerb = Math.max(c.kerb, this.aid * this.law.kerb); if (kerb) {      // a soft kerb for first steps, and in front of a camera when you fly gently: it slows, never steers for you
         const side = this.x - floor.x - this.shift(floor), spare = floor.w / 2 - Math.abs(side);
         if (spare < .5 && this.vx * side > 0) push -= Math.sign(side) * (.5 - spare) * 44 * kerb;
       }
@@ -148,25 +169,30 @@ export class Run {
   /** Where will you come down? If that is just beside the path, the wind leans on you, the more the nearer you are to the ground. */
   homing() {
     const fall = this.gliding ? MOVE.glideFall * this.traits.glide : 0, down = fall ? this.y / fall : (this.vy + Math.sqrt(this.vy ** 2 + 2 * this.course.g * Math.max(0, this.y))) / this.course.g, f = down < 1.1 && this.nearestFloor(this.s + this.v * down, this.x); if (!f) return 0;
-    const side = this.x + this.vx * down * .7 - f.x - this.shift(f), miss = Math.abs(side) - f.w / 2 + HOME.room; return miss > 0 && miss < HOME.far ? -Math.sign(side) * Math.min(miss, 1) * HOME.pull * this.grace : 0;
+    const side = this.x + this.vx * down * .7 - f.x - this.shift(f), miss = Math.abs(side) - f.w / 2 + HOME.room; return miss > 0 && miss < HOME.far ? -Math.sign(side) * Math.min(miss, 1) * HOME.pull * this.aid : 0;
   }
   /** Arms that simply stay open would carry you past a short floor and into the gap behind it. In front of a camera the wind sets you down in time. */
   setDown(fall) {
-    if (!this.grace || !this.gliding || this.y <= 0) return fall; const at = this.s + this.v * this.y / fall; if (this.nearestFloor(at, this.x)) return fall;
+    if (!this.aid || !this.gliding || this.y <= 0) return fall; const at = this.s + this.v * this.y / fall; if (this.nearestFloor(at, this.x)) return fall;
     let f = null; for (const o of this.course.floors) if (o.b < at && o.b > this.s + 1 && Math.abs(this.x - o.x) < o.w / 2 + 1.5 && (!f || o.b > f.b)) f = o; return f ? clamp(this.y * this.v / (f.b - .9 - this.s), fall, fall * 4) : fall;
+  }
+  /** In front of a camera the arms may simply stay open. In standard the wings do not: a while after you have landed they fold, until the arms come down. Whoever crouches has folded them too, so arms that are open when you stand up again are a new pair of wings, unless they stay stretched out even down there. In the open sky and in warm air they are as you hold them. */
+  furl(held, free, dt) {
+    if (!held || free || this.leapWish > 0 || (this.low > .5 && !this.winged)) { this.spread = 0; return this.furled = false; }
+    if (!this.grounded) { if (!this.furled) this.spread = 0; } else if (this.patience) { this.spread += dt; if (this.spread > this.law.fold && !this.furled) { this.furled = true; this.emit('furl'); } } return this.furled;
   }
   vertical(held, dt) {
     const c = this.course, g = c.g, t = this.traits;
-    const draft = c.drafts.find((d) => this.s >= d.a && this.s <= d.b && Math.abs(this.x - d.x) < d.r + .5);
+    const draft = c.drafts.find((d) => this.s >= d.a && this.s <= d.b && Math.abs(this.x - d.x) < d.r + .5); if (this.furl(held, this.sky || draft, dt)) held = false;
     if (this.grounded) {
-      if (this.floorAt(this.s, this.x)) { this.sinceFloor = 0; this.teeter = Math.max(0, this.teeter - dt * 2); }
+      if (this.floorAt(this.s, this.x)) { this.sinceFloor = 0; this.brink = this.s; this.teeter = Math.max(0, this.teeter - dt * 2); }
       else {
         const near = this.nearestFloor(this.s, this.x);
         if (near && this.sinceFloor === 0 && !this.sky) this.balance(near, dt);
         else this.sinceFloor += dt;
       }
       if (this.grounded && (this.leapWish > 0 || ((this.patience || this.sky) && held && this.sinceFloor > 0))) this.leap();
-      else if (this.sinceFloor >= MOVE.coyote + this.patience) { this.grounded = false; this.vy = -.6; this.air = 0; this.leapt = false; this.teeter = 0; }
+      else if (this.sinceFloor >= MOVE.coyote && this.slips()) { this.grounded = false; this.vy = -.6; this.air = 0; this.leapt = false; this.teeter = 0; this.slipped = !this.law.carry && this.patience > 0; }
       if (draft && this.grounded) { this.grounded = false; this.vy = 2.4; this.air = 0; this.leapt = false; this.teeter = 0; }
       if (this.grounded) { this.y = 0; this.inDraft = false; this.gliding = false; this.aloft = 0; return; }
     }
@@ -189,7 +215,7 @@ export class Run {
       this.gliding = glide;
     }
     if (this.sky) this.longest = Math.max(this.longest, this.aloft += dt); const was = this.y; this.y += this.vy * dt;
-    if (this.y <= 0 && this.vy <= 0 && was > -.55 && !this.edgeFall && this.floorAt(this.s, this.x, .10 + .25 * this.grace)) { this.land(); return; }
+    if (this.y <= 0 && this.vy <= 0 && was > -.55 && !this.edgeFall && !(this.slipped && !held) && this.floorAt(this.s, this.x, .10 + .25 * this.aid)) { this.land(); return; }
     if (this.y < (this.sky ? SKY.low : -1.1)) this.lose();
   }
   /** Open sky has no edges. Far out the wind turns you back, and near solid ground it leads you there. */
@@ -208,6 +234,11 @@ export class Run {
     if (did === 'swoop') { this.gain(.06); this.points(POINTS.swoop, 'swoop', { speed: this.v - this.base }); } else if (did) this.emit('beat');
     if (held && this.lessons) this.lessons.sail = true;
   }
+  /** Beyond the edge without a leap: has the moment passed in which a camera may still tell that you have opened your arms? Nobody waits for those who crouch there. And nobody runs on through the air until the other side is reached: from there on only open wings can still save you. */
+  slips() {
+    if (this.low > .5 || this.sinceFloor >= MOVE.coyote + this.patience) return true; if (this.law.carry) return false;
+    const next = this.course.floors.find((f) => f.a > this.s); return !!next && next.a - this.s < (next.a - this.brink) * .3;
+  }
   /** Over the side: a moment on tiptoe to lean back in. */
   balance(near, dt) {
     const mid = near.x + this.shift(near), side = Math.sign(this.x - mid), edge = mid + side * near.w / 2;
@@ -220,14 +251,14 @@ export class Run {
         this.teeter = 0;
       }
     }
-    if (this.teeter > TEETER * (this.relaxed ? 2 : 1 + .6 * this.grace)) { this.grounded = false; this.vy = -.5; this.vx = side * 2.2; this.leapt = false; this.teeter = 0; this.edgeFall = true; this.air = 0; }
+    const { toe, sure } = this.law; if (this.teeter > (this.glass || sure === 1 ? TEETER * toe : TEETER * toe * sure + this.patience) * (1 + .6 * this.aid)) { this.grounded = false; this.vy = -.5; this.vx = side * 2.2; this.leapt = false; this.teeter = 0; this.edgeFall = true; this.air = 0; }
   }
   leap() {
     this.vy = MOVE.leap * this.traits.leap; this.grounded = false; this.leapWish = 0; this.air = 0; this.leapt = true; this.teeter = 0; this.sinceFloor = 0;
-    this.gliding = false; this.leaps++; this.emit('leap'); if (this.lessons && !this.lifted) this.lessons.leap = true; this.lifted = false;
+    this.gliding = this.slipped = false; this.leaps++; this.emit('leap'); if (this.lessons && !this.lifted) this.lessons.leap = true; this.lifted = false;
   }
   land() {
-    const speed = -this.vy, long = this.air; this.y = 0; this.vy = 0; this.grounded = true; this.gliding = false; this.sinceFloor = 0; this.inDraft = this.sailing = false;
+    const speed = -this.vy, long = this.air; this.y = 0; this.vy = 0; this.grounded = true; this.gliding = false; this.sinceFloor = 0; this.brink = this.s; this.inDraft = this.sailing = this.slipped = false;
     const perfect = long > .32 && Math.abs(this.lean) < .17 && this.leapt;
     this.emit('land', { speed, perfect, air: long });
     if (perfect) { this.perfects++; this.gain(.07); this.points(POINTS.perfect, 'perfect'); }
@@ -289,15 +320,14 @@ export class Run {
       if (o.type === 'branch') free = this.y > 2.3 ? this.y - 2.3 : -(o.side * (this.x - o.x) + .04);
       else if (o.type === 'bird') { const up = Math.abs(this.y - (o.y || 0)); free = up > 1.3 ? up - 1.3 : Math.abs(this.x - x) - .55; }
       else if (o.type === 'rock') free = Math.max(Math.abs(this.x - x) - o.half - .3, Math.abs(this.y + CHEST - o.y) - o.tall - .3) * .5;
-      else if (o.type === 'bolt') free = Math.abs(this.x - x) - .9;
       else free = this.y > 1 ? this.y - 1 : Math.abs(this.x - x) - .60;
-      if (o.type === 'bolt') this.emit('strike', { s: o.s, x: o.x, id: o.id, hit: free < 0, side: Math.sign(o.x - this.x) || 1 }); if (free < 0) this.bump(o.type === 'branch' ? -o.side : Math.sign(this.x - x) || (this.x > 0 ? -1 : 1), o.type);
+      const hit = free < (this.patience && !this.sky ? -this.law.graze : 0); if (hit) this.bump(o.type === 'branch' ? -o.side : Math.sign(this.x - x) || (this.x > 0 ? -1 : 1), o.type);
       else if (free < .5) { this.closeCalls++; this.gain(.05); this.points(POINTS.close, 'close'); }
     }
   }
   /** Something hangs across the way, and you are right below it. Whoever is late may still go down for a moment: a camera tells it later than you did it. now: it has to be settled. */
   beneath(now = false) {
-    const w = this.ceiling; if (!w) return; const { o } = w, below = LINTEL.y + .12 - this.y - lerp(LINTEL.tall, LINTEL.tucked, this.low) >= 0, above = o.type === 'lintel' && this.y > LINTEL.top - .12; if (!below && !above && !now && (w.left -= MOVE.step) > 0) return; this.ceiling = null;
+    const w = this.ceiling; if (!w) return; const { o } = w, below = LINTEL.y + .12 - this.y - lerp(LINTEL.tall, LINTEL.tucked, this.low) >= 0, above = this.y > LINTEL.top - .12; if (!below && !above && !now && (w.left -= MOVE.step) > 0) return; this.ceiling = null;
     if (below) { this.unders++; this.gain(.06); this.points(POINTS.under, 'under', { s: o.s, id: o.id, what: o.type }); } else if (above) { this.closeCalls++; this.gain(.05); this.points(POINTS.close, 'close'); } else this.bump(Math.sign(this.x) || 1, o.type);
   }
   /** The endless way: the two rings between which you choose, and the lanterns that you light. */
@@ -315,20 +345,21 @@ export class Run {
     this.v = approach(this.v, 0, this.brake, dt); this.s += this.v * dt; this.x = approach(this.x, this.stop.x, 2.4, dt); this.vx = 0; this.lean = approach(this.lean, 0, 6, dt); this.ride = approach(this.ride, 0, 3, dt); this.windForce = 0; this.zone = null; this.flow = approach(this.flow, 0, 1.2, dt);
     if (this.y > 0) { this.vy = Math.max(this.vy - this.course.g * dt, -3); this.y = Math.max(0, this.y + this.vy * dt); } else { this.y = this.vy = 0; } this.grounded = this.y === 0; this.gliding = !this.grounded;
   }
-  /** Somebody else runs on with the light, from where it has come to rest. */
-  takeOver(traveler) {
-    if (this.phase !== 'rest') return false; this.traits = TRAVELER[traveler] || TRAVELER.aerin; this.travelerId = traveler; this.phase = 'run'; this.timer = 0; this.v = this.course.speedAt(this.s) * .5; this.y = this.vy = this.vx = this.lean = this.leanV = 0; this.grounded = true; this.gliding = false; this.leapWish = this.air = this.teeter = this.stagger = 0; this.leapHeld = true; this.guard = 1; this.emit('taken', { traveler }); return true;
+  /** Somebody else runs on with the light, from where it has come to rest, each at their own level. */
+  takeOver(traveler, level = this.level) {
+    if (this.phase !== 'rest') return false; this.rule(level); this.spread = 0; this.furled = false; this.traits = TRAVELER[traveler] || TRAVELER.aerin; this.travelerId = traveler; this.phase = 'run'; this.timer = 0; this.v = this.course.speedAt(this.s) * .5; this.y = this.vy = this.vx = this.lean = this.leanV = 0; this.grounded = true; this.gliding = false; this.leapWish = this.air = this.teeter = this.stagger = 0; this.leapHeld = true; this.guard = 1; this.emit('taken', { traveler }); return true;
   }
   bump(side, what) {
-    if (this.guard > 0) return;
-    const k = hangs({ type: what }) ? .2 : 1; this.bumps++; this.stagger = .55; this.guard = .9; this.surge = 0; this.flow = Math.max(0, this.flow - .30); this.chain = 0; this.vx = side * 2.1 * k; this.leanV += side * 3.2 * k;       // what hits your forehead does not push you off the way
+    if (this.guard > 0) return; const bare = this.multiplier <= this.law.tough;
+    const k = hangs({ type: what }) ? .2 : lerp(.4, 1, this.law.toe); this.bumps++; this.stagger = .55; this.guard = .9; this.surge = 0; this.flow = Math.max(0, this.flow - .30); this.chain = 0; this.vx = side * 2.1 * k; this.leanV += side * 3.2 * k;       // what hits your forehead does not push you off the way; and where nothing holds you at the edge, nothing throws you over it either
     if (this.grounded) this.v *= .55; else if (this.sky) this.vy -= 2.5; this.emit('bump', { what, side });
-    if (what !== 'rock' || this.relaxed || (this.mercy && !this.petals)) return; if (this.petals === 1 && !this.mercy) this.lose(); else { this.petals--; this.regrow = 0; this.emit('chip', { petals: this.petals }); }       // stone in the open sky is hard
+    if (what !== 'rock' && !(this.law.hurts && bare && this.time - this.hurt > this.law.rest)) return;       // stone in the open sky is hard. Anything else only takes your rhythm; in standard it hurts whoever has too little left
+    if (this.mercy && !this.petals) return; this.hurt = this.time; this.hurts++; if (this.petals === 1 && !this.mercy) this.lose(); else { this.petals--; this.regrow = 0; this.emit('chip', { petals: this.petals }); }
   }
 
   // --- falling and being caught ------------------------------------------------
   lose() {
-    this.ceiling = null; this.phase = 'lost'; this.timer = 0; this.falls++; if (!this.relaxed && !(this.mercy && !this.petals)) this.petals--; this.regrow = 0; this.chain = 0; this.flow = Math.max(0, this.flow - .6);
+    this.ceiling = null; this.phase = 'lost'; this.timer = 0; this.falls++; if (!(this.mercy && !this.petals)) this.petals--; this.regrow = 0; this.chain = 0; this.flow = Math.max(0, this.flow - .6);
     this.ride = 0; this.rideTime = 0; this.rideScore = 0; this.surge = 0; this.gliding = false; this.edgeFall = false; this.teeter = 0; this.lostAt = this.s; this.lostV = this.v; this.lostX = this.x; this.side = Math.sign(this.x) || 1; this.spouted = false;
     this.emit('fall', { petals: this.petals, side: this.side });
   }
@@ -360,7 +391,7 @@ export class Run {
     const high = this.back.y || 0, u = clamp((t - 1.5) / (high ? 1.1 : .8)), was = this.y;
     this.s = lerp(this.from.s, this.back.s, u * u * (3 - 2 * u)); this.x = lerp(this.from.x, this.back.x, u); this.y = lerp(-4.6, high || .35, u) + Math.sin(u * Math.PI) * 2.5; this.vy = (this.y - was) / dt; this.lean = approach(this.lean, 0, 6, dt);
     if (u >= 1) {
-      this.phase = 'run'; this.vy = 0; this.vx = 0; this.v = this.course.speedAt(this.s) * .6; this.grounded = false; this.air = 0; this.leapt = false; this.guard = 1.8; this.leanV = 0;
+      this.phase = 'run'; this.vy = 0; this.vx = 0; this.v = this.course.speedAt(this.s) * .6; this.grounded = false; this.air = 0; this.leapt = false; this.guard = 1.8; this.leanV = 0; this.spread = 0; this.furled = this.slipped = false;
       if (this.back.floor) this.x = this.back.x + this.shift(this.back.floor); if (high) { this.vy = 1.5; this.v = this.course.speedAt(this.s); this.fold = -1; this.breath = 1; this.leapt = true; }
       this.rewind(); this.emit('caught');
     }
@@ -383,10 +414,10 @@ export class Run {
   }
   close(won) {
     if (this.phase === 'over') return; this.phase = 'over';
-    const c = this.course, light = c.endless ? 0 : clamp(this.light / c.maxLight), stars = won ? 1 + (light >= .62) + (light >= .8 && this.falls === 0) : 0;
+    const c = this.course, light = c.endless ? 0 : clamp(this.light / c.maxLight), level = this.eased ? 'gentle' : 'standard', earned = won ? 1 + (light >= .62) + (light >= .8 && this.falls === 0) : 0, stars = Math.min(LEVELS[level].stars, earned);
     this.result = Object.freeze({ won, score: Math.round(this.score), light: this.light, maxLight: c.endless ? 0 : c.maxLight, share: light, stars, falls: this.falls, bumps: this.bumps,
       feathers: [...new Set(this.feathers)].sort((a, b) => a - b), featherCount: c.endless ? 0 : c.feathers.length, petals: this.petals, bestMult: this.bestMult, bestChain: this.bestChain, perfects: this.perfects, rides: this.rides, ridden: this.ridden, closeCalls: this.closeCalls, hoops: this.hoops, hoopCount: c.endless ? 0 : c.rings.length, longest: this.longest,
-      lanterns: this.lanterns, strung: Object.freeze([...this.strung]), storms: this.storms, leaps: this.leaps, ducks: this.ducks, unders: this.unders, distance: Math.floor(this.s), seconds: this.time, traveler: this.travelerId, relaxed: this.relaxed, rules: RULES });
+      lanterns: this.lanterns, strung: Object.freeze([...this.strung]), storms: this.storms, leaps: this.leaps, ducks: this.ducks, unders: this.unders, distance: Math.floor(this.s), seconds: this.time, traveler: this.travelerId, level, capped: earned > stars, rules: RULES });       // capped: in standard this ride would have earned one star more
     this.emit('over', { won });
   }
   abandon() { this.close(false); }
@@ -394,7 +425,7 @@ export class Run {
   // --- first steps: the world waits until each verb has been tried -------------
   teach(steer, held, pressed) {
     const c = this.course;
-    while (this.cursor.prompt < c.prompts.length && c.prompts[this.cursor.prompt].s <= this.s) { const { id } = c.prompts[this.cursor.prompt++]; if (id !== 'rock' || !this.relaxed) this.emit('prompt', { id }); }      // in gentle mode rocks cost nothing
+    while (this.cursor.prompt < c.prompts.length && c.prompts[this.cursor.prompt].s <= this.s) this.emit('prompt', { id: c.prompts[this.cursor.prompt++].id });
     while (this.cursor.mark < c.marks.length && c.marks[this.cursor.mark].s <= this.s) {
       const id = c.marks[this.cursor.mark++].id; if (id.startsWith('sky:')) { this.regionLight = this.wave = 0; this.waved = this.time; this.home = false; } this.emit('mark', { id });
     }

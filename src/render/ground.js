@@ -92,12 +92,14 @@ function plantMaterial(surface, uniforms) {
 const PLANT = (() => { const a = new T.PlaneGeometry(1, 1); a.translate(0, .5, 0); const b = a.clone().rotateY(Math.PI / 2), g = new T.BufferGeometry(); for (const k of ['position', 'uv']) { const x = a.toNonIndexed().attributes[k], y = b.toNonIndexed().attributes[k]; g.setAttribute(k, new T.Float32BufferAttribute([...x.array, ...y.array], x.itemSize)); } return g; })();
 
 export class Ground {
-  constructor(scene) { this.root = new T.Group(); scene.add(this.root); this.items = []; this.temp = new T.Object3D(); this.next = 0; }
-  reset(course, route) { this.course = course; this.route = route; for (const it of this.items) dispose(it.root); this.items = []; this.next = 0; }
-  /** Build what comes into sight, drop what is long past. */
+  constructor(scene) { this.root = new T.Group(); scene.add(this.root); this.items = []; this.temp = new T.Object3D(); this.next = this.done = 0; this.making = null; }
+  reset(course, route) { this.making?.return(); this.making = null; this.course = course; this.route = route; for (const it of this.items) dispose(it.root); this.items = []; this.next = this.done = 0; }
+  /** The ground of another world is painted and handed to the graphics card while you are still in this one, a little at a time. */
+  expect(world, renderer) { const { surface } = WORLDS[world]; [tileMap, plantMap].forEach((paint, i) => { setTimeout(() => paint(surface), 150 + i * 300); setTimeout(() => renderer?.initTexture(paint(surface)), 300 + i * 300); }); }
+  /** Build what comes into sight, drop what is long past. One piece a picture; and of a long one that is still far away only a part, or everything would wait for it. */
   update(run, s, ahead = 175) {
-    const list = this.course.floors; let built = 0; while (this.next < list.length && list[this.next].b < s - 70) this.next++;       // a ride may begin in the middle of a way
-    while (this.next < list.length && list[this.next].a < s + ahead && built < (this.items.length ? 1 : 99)) { this.items.push(this.build(list[this.next++])); built++; }
+    const list = this.course.floors; while (!this.making && this.next < list.length && list[this.next].b < s - 70) this.next++;       // a ride may begin in the middle of a way
+    const f = list[this.next]; if (this.making || (f && f.a < s + ahead)) { const m = this.making ||= this.build(f), hurry = this.done < 3 || f.a < s + 90; let part = m.next(); while (hurry && !part.done) part = m.next(); if (part.done) { this.items.push(part.value); this.making = null; this.next++; this.done++; } }
     if (this.items.length > 1 && this.items[0].floor.b < s - 70 && run.phase === 'run') dispose(this.items.shift().root);
     for (const it of this.items) if (it.floor.sway || it.floor.tilt) { it.uniforms.uShift.value = run.shift(it.floor); it.uniforms.uTilt.value = run.slope(it.floor); }
   }
@@ -110,9 +112,9 @@ export class Ground {
   put(frame, x, y, scale, { yaw = 0, roll = 0, pitch = frame.pitch } = {}) {
     const t = this.temp; t.position.set(frame.mid[0] + frame.side[0] * x, frame.mid[1] + y, frame.mid[2] + frame.side[2] * x); t.rotation.set(pitch, -frame.yaw + yaw, roll, 'YXZ'); t.scale.set(...scale); t.updateMatrix(); return t.matrix.clone();
   }
-  build(f) {
-    const world = f.world, surface = WORLDS[world].surface, st = STYLE[surface], root = new T.Group(), len = f.b - f.a, uniforms = { uShift: { value: 0 }, uTilt: { value: 0 }, still: !(f.sway || f.tilt) }, r = (i) => hash(i * 1.913 + f.a * 3.7);
-    this.root.add(root); const tilesList = [], kerbs = [], plantsList = [], base = new T.Color(st.base), kerbC = new T.Color(st.kerb), shared = { uShift: uniforms.uShift, uTilt: uniforms.uTilt, still: uniforms.still }; delete uniforms.still;
+  *build(f) {
+    const world = f.world, surface = WORLDS[world].surface, st = STYLE[surface], root = new T.Group(), len = f.b - f.a, uniforms = { uShift: { value: 0 }, uTilt: { value: 0 }, still: !(f.sway || f.tilt) }, r = (i) => hash(i * 1.913 + f.a * 3.7), long = len > 30; let whole = false;
+    try { this.root.add(root); const tilesList = [], kerbs = [], plantsList = [], base = new T.Color(st.base), kerbC = new T.Color(st.kerb), shared = { uShift: uniforms.uShift, uTilt: uniforms.uTilt, still: uniforms.still }; delete uniforms.still;
     // --- the walking surface
     if (st.lay === 'plank') {
       const step = .56; for (let d = 0, i = 0; d < len - .1; d += step, i++) {
@@ -127,7 +129,7 @@ export class Ground {
     // --- kerbs, with an inlaid line of metal or light
     if (!st.rope) for (const side of [-1, 1]) for (let d = 0, i = 0; d < len - .2; d += .94, i++) { const fr = this.frame(f.a + d + .47); kerbs.push({ frame: fr, matrix: this.put(fr, f.x + side * (f.w / 2 + .07), .07 + r(i + side * 7) * .03, [.2, .34, Math.min(.94, len - d) - .035]), tint: kerbC.clone().multiplyScalar(.92 + r(i + 40) * .14), v: 0 }); }
     const material = groundMaterial(shared, surface); for (const m of [this.instanced(SLAB, material, tilesList, 'tiles'), this.instanced(KERB, material, kerbs, 'kerbs')]) if (m) root.add(m);
-    root.add(this.edge(f, st, shared)); if (!st.thin) root.add(this.under(f, st, shared));
+    for (const strand of this.edge(f, st, shared)) { if (long) yield; root.add(strand); } if (long) yield; if (!st.thin) { root.add(this.under(f, st, shared)); if (long) yield; }
     // --- living things on the edge
     const many = Math.floor(len * 1.5 * st.density); for (let i = 0; i < many; i++) {
       const d = r(i + 100) * len, side = i % 2 ? -1 : 1, kind = [0, 0, 1, 2, 2, 3][Math.floor(r(i + 130) * 6)], fr = this.frame(f.a + d), big = .8 + r(i + 160) * .5;
@@ -136,15 +138,15 @@ export class Ground {
     }
     const p = this.instanced(PLANT, plantMaterial(surface, shared), plantsList, 'plants'); if (p) root.add(p);
     if (st.lantern) { const places = []; for (let d = 5; d < len - 2; d += 11) places.push([f.a + d, -1], [f.a + d, 1]); if (places.length) root.add(this.lanterns(f, places)); }
-    return { floor: f, root, uniforms: shared };
+    whole = true; return { floor: f, root, uniforms: shared }; } finally { if (!whole) dispose(root); }       // the way was laid anew before this piece was finished
   }
-  strip(rows, material) {      // rows of {p:[...], mid, side, c:[...]} joined into flat-shaded quads
-    const P = [], C = [], M = [], S = [], N = [], a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), e1 = new T.Vector3(), e2 = new T.Vector3();
-    for (let i = 0; i < rows.length - 1; i++) for (let k = 0; k < rows[i].p.length - 1; k++) for (const tri of [[[i, k], [i + 1, k], [i, k + 1]], [[i, k + 1], [i + 1, k], [i + 1, k + 1]]]) {
-      [a, b, c].forEach((v, t) => v.set(...rows[tri[t][0]].p[tri[t][1]])); e1.subVectors(b, a); e2.subVectors(c, a).cross(e1).multiplyScalar(-1).normalize();
-      for (const [y, x] of tri) { const row = rows[y]; P.push(...row.p[x]); C.push(row.c[x].r, row.c[x].g, row.c[x].b); M.push(...row.mid); S.push(...row.side); N.push(e2.x, e2.y, e2.z); }
+  strip(rows, material) {      // rows of {p:[...], mid, side, c:[...]} joined into flat-shaded quads. A long rope has 50,000 corners, and it is laid while you run: straight into the arrays, nothing in between
+    const deep = rows.length - 1, wide = rows[0].p.length - 1, n = deep * wide * 6, P = new Float32Array(n * 3), C = new Float32Array(n * 3), M = new Float32Array(n * 3), S = new Float32Array(n * 3), N = new Float32Array(n * 3); let o = 0;
+    for (let i = 0; i < deep; i++) for (let k = 0; k < wide; k++) for (let t = 0; t < 2; t++) {
+      const A = rows[i], B = rows[i + 1], D = t ? B : A, ka = k + t, a = A.p[ka], b = B.p[k], d = D.p[k + 1], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l;
+      for (let v = 0; v < 3; v++, o += 3) { const row = v === 0 ? A : v === 1 ? B : D, at = v === 0 ? ka : v === 1 ? k : k + 1, p = row.p[at], c = row.c[at], mid = row.mid, side = row.side; P[o] = p[0]; P[o + 1] = p[1]; P[o + 2] = p[2]; C[o] = c.r; C[o + 1] = c.g; C[o + 2] = c.b; M[o] = mid[0]; M[o + 1] = mid[1]; M[o + 2] = mid[2]; S[o] = side[0]; S[o + 1] = side[1]; S[o + 2] = side[2]; N[o] = x; N[o + 1] = y; N[o + 2] = z; }
     }
-    const g = new T.BufferGeometry(); for (const [k, v] of [['position', P], ['color', C], ['aMid', M], ['aSide', S], ['normal', N]]) g.setAttribute(k, new T.Float32BufferAttribute(v, 3)); return new T.Mesh(g, material);
+    const g = new T.BufferGeometry(); for (const [k, v] of [['position', P], ['color', C], ['aMid', M], ['aSide', S], ['normal', N]]) g.setAttribute(k, new T.BufferAttribute(v, 3)); return new T.Mesh(g, material);
   }
   stripMaterial(shared, { glow = 0, line = 0xffffff } = {}) {
     return painted({
@@ -154,8 +156,8 @@ export class Ground {
     });
   }
   /** Twined living rope, or a thin line of metal that runs along the kerb. */
-  edge(f, st, shared) {
-    const group = new T.Group(), step = st.rope ? .34 : 1, len = f.b - f.a, n = Math.max(2, Math.ceil(len / step)), sides = 6;
+  *edge(f, st, shared) {
+    const step = st.rope ? .34 : 1, len = f.b - f.a, n = Math.max(2, Math.ceil(len / step)), sides = 6;
     for (const side of [-1, 1]) for (let strand = 0; strand < (st.rope ? 2 : 1); strand++) {
       const rows = [], tone = new T.Color(st.rope ? st.kerb : st.line).multiplyScalar(strand ? .74 : 1);
       for (let i = 0; i <= n; i++) {
@@ -163,9 +165,8 @@ export class Ground {
         for (let k = 0; k <= sides; k++) { const a = k / sides * Math.PI * 2, X = x + Math.cos(a) * rad, Y = y + Math.sin(a) * rad; p.push([fr.mid[0] + fr.side[0] * X, fr.mid[1] + Y, fr.mid[2] + fr.side[2] * X]); c.push(tone); }
         rows.push({ p, c, mid: fr.mid, side: fr.side });
       }
-      group.add(this.strip(rows, this.stripMaterial(shared, { glow: st.rope ? 0 : st.glow ? .9 : .16, line: st.line })));
+      yield this.strip(rows, this.stripMaterial(shared, { glow: st.rope ? 0 : st.glow ? .9 : .16, line: st.line }));
     }
-    return group;
   }
   /** Weathered rock below: every stretch of path is the top of a floating island. */
   under(f, st, shared) {

@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import { NOISE, OUT, PAINT, painted, texture } from './paint.js';
 import { hash } from '../core/math.js';
+import { lost } from './smoke.js';
 
 // Light adds to what is behind it but keeps a solid heart, so it reads on white clouds and at night.
 export const GLOW = { transparent: true, depthWrite: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, side: T.DoubleSide };
@@ -13,9 +14,9 @@ export const LIGHTS = [0xffb42e, 0xffbe26, 0xffbb47, 0x86ffc0, 0xffc23a, 0x8feaf
 /** Every mote of light in sight, plus the golden feathers. */
 export class Lights {
   constructor(scene) {
-    this.cap = 170; this.q = quads(this.cap, { aAt: 4 }); this.tone = { value: new T.Color(LIGHTS[0]) }; this.high = { value: 0 }; const material = painted({
+    this.cap = 170; this.q = quads(this.cap, { aAt: 4, aLost: 1 }); this.tone = { value: new T.Color(LIGHTS[0]) }; this.high = { value: 0 }; const material = painted({
       uniforms: { uTone: this.tone, uHigh: this.high }, ...GLOW,
-      vertexShader: 'attribute vec4 aAt;varying vec2 vUv;varying float vSeed,vFar;uniform float uTime,uHigh;void main(){vUv=uv*2.-1.;vSeed=aAt.w;vec3 w=aAt.xyz;w.y+=sin(uTime*2.4+aAt.w*40.)*.06;vec4 p=viewMatrix*vec4(w,1.);float d=-p.z;vFar=smoothstep(80.,98.,d);float size=.74*(1.+d*.004)*(1.+uHigh*.35);p.xy+=position.xy*size;gl_Position=projectionMatrix*p;}',
+      vertexShader: 'attribute vec4 aAt;attribute float aLost;varying vec2 vUv;varying float vSeed,vFar;uniform float uTime,uHigh;void main(){vUv=uv*2.-1.;vSeed=aAt.w;vec3 w=aAt.xyz;w.y+=sin(uTime*2.4+aAt.w*40.)*.06;vec4 p=viewMatrix*vec4(w,1.);float d=-p.z;vFar=max(aLost,smoothstep(80.,98.,d));float size=.74*(1.+d*.004)*(1.+uHigh*.35);p.xy+=position.xy*size;gl_Position=projectionMatrix*p;}',
       fragmentShader: `uniform vec3 uTone;uniform float uHigh;varying vec2 vUv;varying float vSeed,vFar;${PAINT}
       void main(){float r=length(vUv),pulse=.86+.14*sin(uTime*4.+vSeed*50.);float heart=1.-smoothstep(.17,.25,r);float core=1.-smoothstep(.0,.17,length(vUv-vec2(-.045,.06)));float halo=exp(-r*r*8.)*.42*pulse;
        float a=uTime*.8+vSeed*20.;vec2 q=mat2(cos(a),-sin(a),sin(a),cos(a))*vUv;float ray=max(0.,1.-abs(q.x*q.y)*90.)*pow(max(0.,1.-r),3.)*.55;float ring=smoothstep(.05,.0,abs(r-.33))*.22*pulse;
@@ -27,9 +28,9 @@ export class Lights {
   }
   setWorld(world) { this.tone.value.setHex(LIGHTS[world]); }
   update(view, run) {
-    const list = run.course.motes, a = this.q.aAt; let n = 0; this.high.value = view.high;
-    for (let i = run.cursor.mote; i < list.length && n < this.cap; i++) { const m = list[i]; if (m.s > view.s + 96) break; if (m.s < view.s - 3 || run.passed.has(m)) continue; view.route.place(m.s, m.x, m.y, this.v); a.setXYZW(n++, this.v.x, this.v.y, this.v.z, hash(m.s)); }
-    this.q.geometry.instanceCount = n; a.needsUpdate = true; let k = 0;
+    const list = run.course.motes, a = this.q.aAt, dim = this.q.aLost, foggy = run.course.smokes.length > 0; let n = 0; this.high.value = view.high;
+    for (let i = run.cursor.mote; i < list.length && n < this.cap; i++) { const m = list[i]; if (m.s > view.s + 96) break; if (m.s < view.s - 3 || run.passed.has(m)) continue; view.route.place(m.s, m.x, m.y, this.v); dim.setX(n, foggy ? lost(run.course, m.s, view.s) : 0); a.setXYZW(n++, this.v.x, this.v.y, this.v.z, hash(m.s)); }
+    this.q.geometry.instanceCount = n; a.needsUpdate = dim.needsUpdate = true; let k = 0;
     for (const f of run.course.feathers) { if (k >= this.feathers.length || f.s > view.s + 120) break; if (f.s < view.s - 3 || run.passed.has(f)) continue; const o = this.feathers[k++]; o.g.visible = true; view.route.place(f.s, f.x, f.y + Math.sin(view.time * 2 + f.i) * .10, o.g.position); o.f.rotation.set(0, view.time * 1.9 + f.i, .32); o.halo.quaternion.copy(view.camera.quaternion); }
     for (; k < this.feathers.length; k++) this.feathers[k].g.visible = false;
   }

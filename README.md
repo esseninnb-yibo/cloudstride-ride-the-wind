@@ -31,20 +31,22 @@ Choose **Play with your body** on the title page and stand in front of a camera.
 - **Follow the light.** It marks the best line and brings the colours back.
 - **Ride the wind.** When a gust comes, lean until you are in the golden part of the arc.
 - **Keep the flow.** Riding the wind, soft landings and close calls raise your multiplier up to ×5.
-- **Mind your petals.** You have three. A fall costs one, and enough light grows one back.
+- **Mind your petals.** You have three. A fall costs one, in Standard a bump often does too, and enough light grows one back.
 
 ## What is in it
 
-- **Six skyways** of 45 to 75 seconds. Each world brings something new: rivers of wind, arches, broken lintels to duck under, swaying bridges, tilting ground, low gravity.
+Pick what you feel like, run or fly: both rows open stage by stage, and you can change over after every one.
+
+- **Six skyways** of 45 to 90 seconds. Each world brings something new: rivers of wind, arches, low beams to duck under with gaps to leap in between, swaying bridges, banks of smoke that hide what comes next, tilting ground, low gravity.
 - **Six flights** without any ground, only wind, rings and rock spires: one above every world.
 - **Play together**, two to four people on one device, in one of two ways:
   - **Lantern relay**: you carry one light between you. Light a beacon, hand it on, and see how far you get with the petals you share. There are no ranks.
   - **Compete**: everyone flies the same sky in turn, and whoever flew before you comes along as a see-through figure in their own colour.
 - **The cloud whale.** It swallowed the colours of the sky, and yet it catches you whenever you fall. It surfaces once in every stage, and in a flight it swims along beside you for a while. Why it did it is for you to find out.
 - **Voices**: a narrator and three travelers, each with a mind of their own, speak English. Subtitles in English or Chinese. In front of the camera they tell you what to do next.
-- **The Windway of the Day**, endless, new every day and the same for everyone. Carry your light from beacon to beacon, and after each one choose a ring: a calm wind lights one lantern and gives a petal back, a storm lights two, with rain, narrow paths, lightning to step away from and fences of lightning to duck under. Every lantern shows the lost family of the whale the way home.
+- **The Windway of the Day**, endless, new every day and the same for everyone. Carry your light from beacon to beacon, and after each one choose a ring: a calm wind lights one lantern and gives a petal back, a storm lights two, with rain, narrow paths and smoke. Behind every ring waits another kind of way: standing stones, broken isles, low gates, crosswinds, hanging bridges, a flock of birds. The game first decides what your body shall do next, and only then builds the ground that makes you do it. Every lantern shows the lost family of the whale the way home.
 - **Challenge links**: a friend opens your link and races your recorded flight.
-- A gentle mode, and a setting for less motion.
+- **Two levels**, Gentle and Standard, one button apart. In Standard the wind holds you less from stage to stage, and not at all on the endless way. When you play together, everyone picks their own. And a setting for less motion.
 
 ## How it is made
 
@@ -52,7 +54,7 @@ Choose **Play with your body** on the title page and stand in front of a camera.
 - The three travelers and the cloud whale were drawn with image models in [Meshy](https://www.meshy.ai) and sculpted with [Hyper3D Rodin](https://hyper3d.ai). Their running, leaping and gliding, the long cloak, the hair and the skirts are computed live in the wind of the game, and so are the jaw, the fins and the tail of the whale.
 - Body and hand control uses [MediaPipe](https://github.com/google-ai-edge/mediapipe), served with the game and loaded only when you ask for it.
 - The voices and the calls of the whale were made with [ElevenLabs](https://elevenlabs.io). The game plays the calls like an instrument: each one is tuned to the harmony of the music at that very moment.
-- The birds, the water and the wind of the six worlds were made with ElevenLabs as well. Everything else is computed in the browser: six pieces of music on one theme, rain and thunder, and gusts you hear from the side they blow from.
+- The birds, the water and the wind of the six worlds were made with ElevenLabs as well. Everything else is computed in the browser: six pieces of music on one theme, the rain and the growl of a storm, and gusts you hear from the side they blow from.
 - A challenge link carries the whole flight as a short text after the `#`, so no server ever sees it.
 - Made by one human and several AIs. The worlds too were painted with generative image models. Code, words, movement, wind and music were written together with Claude.
 
@@ -68,7 +70,7 @@ Any static web server will do. For example, run `python -m http.server 8000` in 
 
 **中文**：[点这里直接玩](https://yibo.work/)，手机和电脑都可以，不用安装。点“用身体玩”，站到摄像头前：身体倾斜就转向，张开双臂就起飞，一直张着就滑翔，蹲下就从横梁下面钻过去。站在两米外也看得清，从头到尾不用碰电脑：伸出一只手换按钮，张开双臂就是确定。画面只在你的设备里识别，不保存、不上传。
 
-迎着风倾斜，风就会带着你走；跟着光，把六个褪色的世界重新染上颜色。一共六条云路、六场没有路的滑翔，还有每天一条的无尽风路：从灯塔到灯塔一路点灯，每次在微风和风暴之间选一个，点亮的灯会替走散的云鲸照亮回家的路。点“一起玩”，2 到 4 个人可以接力带同一盏灯，也可以轮流飞同一段天空比一比，先飞的人会变成带自己颜色的人影陪你飞。
+迎着风倾斜，风就会带着你走；跟着光，把六个褪色的世界重新染上颜色。想跑就选云路，想飞就选滑翔，各有六关，随时可以换；还有每天一条的无尽风路：从灯塔到灯塔一路点灯，每次在微风和风暴之间选一个，点亮的灯会替走散的云鲸照亮回家的路。点“一起玩”，2 到 4 个人可以接力带同一盏灯，也可以轮流飞同一段天空比一比，先飞的人会变成带自己颜色的人影陪你飞。难度有“轻松”和“标准”两档，一起玩时每个人选自己的。
 
 人物说英文，配中文字幕。云鲸每一关都会出现一次，滑翔时还会陪你并排飞一段。
 
