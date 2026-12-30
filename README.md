@@ -14,6 +14,7 @@ Choose **Play with your body** on the title page and stand in front of a camera.
 
 - Every page can be read and used from two metres away, so you never have to walk back to the computer: stretch one arm out to choose, open both arms to press.
 - At the finish you strike a pose, and it becomes a constellation.
+- After a ride you read how long you have moved, how often you opened your arms and how often you squatted, and your traveler keeps the sum of today. Give the traveler a weight, and it adds about how many kilocalories that was: a rough estimate, made for adults. All of it stays on your own device.
 - The picture is read on your own device. It is never stored or sent anywhere.
 
 ## How to play
@@ -68,7 +69,7 @@ Any static web server will do. For example, run `python -m http.server 8000` in 
 
 ---
 
-**中文**：[点这里直接玩](https://yibo.work/)，手机和电脑都可以，不用安装。点“用身体玩”，站到摄像头前：身体倾斜就转向，张开双臂就起飞，一直张着就滑翔，蹲下就从横梁下面钻过去。站在两米外也看得清，从头到尾不用碰电脑：伸出一只手换按钮，张开双臂就是确定。画面只在你的设备里识别，不保存、不上传。
+**中文**：[点这里直接玩](https://yibo.work/)，手机和电脑都可以，不用安装。点“用身体玩”，站到摄像头前：身体倾斜就转向，张开双臂就起飞，一直张着就滑翔，蹲下就从横梁下面钻过去。站在两米外也看得清，从头到尾不用碰电脑：伸出一只手换按钮，张开双臂就是确定。画面只在你的设备里识别，不保存、不上传。一局结束会写你动了几分钟、张臂和下蹲几次；给人物选了体重，再写大约几千卡（按成人粗略估算）。这些也只存在你的设备里。
 
 迎着风倾斜，风就会带着你走；跟着光，把六个褪色的世界重新染上颜色。想跑就选云路，想飞就选滑翔，各有六关，随时可以换；还有每天一条的无尽风路：从灯塔到灯塔一路点灯，每次在微风和风暴之间选一个，点亮的灯会替走散的云鲸照亮回家的路。点“一起玩”，2 到 4 个人可以接力带同一盏灯，也可以轮流飞同一段天空比一比，先飞的人会变成带自己颜色的人影陪你飞。难度有“轻松”和“标准”两档，一起玩时每个人选自己的。
 

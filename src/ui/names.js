@@ -1,6 +1,7 @@
 import { h, icon } from './dom.js';
 import { language, STRINGS, t } from '../data/strings.js';
 import { WORLDS } from '../data/worlds.js';
+import { kcal } from '../game/moved.js';
 /** Small things that every page needs: numbers, names, stars and pictures of the stages. */
 export const num = (n) => Math.round(n).toLocaleString(language() === 'zh' ? 'zh-CN' : 'en-US');
 export const stars = (n) => h('div.stars', { 'aria-label': `${n}/3` }, [0, 1, 2].map((i) => { const e = icon(i < n ? 'star' : 'nostar'); if (i < n) e.classList.add('on'); e.style.setProperty('--i', i); return e; }));
@@ -17,6 +18,13 @@ export const strung = (list) => beads(list.flatMap((worth) => Array(worth).fill(
 /** What the end of an endless ride says first. */
 export const lit = (r) => (r.lanterns ? t('homing.lit', { n: lamps(r.lanterns) }) : t('ended'));
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** What somebody has done with their body, see game/moved.js: how long, how often, about how much, and what their traveler has done today. */
+export const spell = (seconds) => { const n = Math.round(seconds), m = Math.floor(n / 60); return m ? t('moved.ms', { m, s: n % 60 }) : t('moved.s', { s: n }); };
+export const moves = ({ arms, squats }, key = 'moved') => [arms ? t(key + '.arms', { n: num(arms) }) : '', squats ? t(key + '.squats', { n: num(squats) }) : ''].filter(Boolean);
+export const about = (kg, did) => num(Math.max(1, kcal(kg, did)));
+export const dayOf = (save, id) => { const d = save.moved(id), kg = save.data.weight[id]; return d.seconds ? t(kg ? 'moved.dayKcal' : d.arms ? 'moved.dayArms' : 'moved.day', { time: t('moved.min', { m: Math.max(1, Math.round(d.seconds / 60)) }), n: kg ? about(kg, d) : num(d.arms) }) : ''; };
+/** Pieces of a line that may break between them, and nowhere else. */
+export const pieces = (list) => list.flatMap((s, i) => [i ? ' · ' : null, h('span', {}, s)]);
 /** A new best, or the best so far. w: on the endless way lanterns count. */
 export function bestOf(news, r, w = false) {
   const { best, before } = news; if (best && r.score) return h('span.flag', {}, t('newBest')); const was = w && before.lanterns ? lamps(before.lanterns) : before.score ? num(before.score) : ''; return was ? h('span.was', {}, `${t('best')} ${was}`) : null;

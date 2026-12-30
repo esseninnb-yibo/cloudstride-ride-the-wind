@@ -58,7 +58,7 @@ export class Camera {
     try { const { readable } = new Processor({ track, maxBufferSize: 1 }); this.worker.postMessage({ type: 'follow', readable, origin: performance.timeOrigin, blind: BLINK }, [readable]); this.fed = this.stream; this.heard = performance.now(); } catch (e) { console.info('camera: pictures go through the page', e?.message); }
   }
   hear(m) {
-    if (m.type === 'seen') { this.looking = false; this.heard = performance.now(); this.stuck = 0; if (m.kind !== this.kind || !this.on || m.time < this.back) return; if (m.aspect) this.aspect = m.aspect; this.note(this.took, m.took); this.note(this.lags, performance.now() - m.time + m.blind); this.reader.read(m.points, m.time / 1000, this.aspect); this.look(); return; }
+    if (m.type === 'seen') { this.looking = false; this.heard = performance.now(); this.stuck = this.slips = 0; if (m.kind !== this.kind || !this.on || m.time < this.back) return; if (m.aspect) this.aspect = m.aspect; this.note(this.took, m.took); this.note(this.lags, performance.now() - m.time + m.blind); this.reader.read(m.points, m.time / 1000, this.aspect); this.look(); return; }
     if (m.type === 'error' && m.step === 'follow') { console.info('camera: pictures go through the page', m.message); this.fed = null; return; }
     if (m.type === 'error' && m.step === 'look') { this.looking = false; if (++this.slips > 20) this.fail(Error(m.message)); return; }
     if (m.turn !== this.waiting?.turn) return; if (m.type === 'progress') { this.progress = m.value; return; } if (m.type === 'ready') { this.slips = 0; this.waiting.done(); } else this.waiting.no(Error(m.message));

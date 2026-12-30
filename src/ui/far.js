@@ -5,7 +5,7 @@ import { constellation, isPose } from './stars.js';
 import { Glass, Sign } from './mirror.js';
 import { Row } from './row.js';
 import { bestOf, card, clock, countUp, lamps, lit, nameOf, num, plumes, rowNote, rowOf, stars, strung } from './names.js';
-import { homing } from './together.js';
+import { homing, moved } from './together.js';
 
 /**
  * The pages for a player in front of a camera. They stand two metres away: a letter has to be twelve millimetres tall there, so a page says one thing
@@ -48,11 +48,11 @@ export function practise(S, p, time, dt) {
   p.row.tell(label, note, { off: !(seen && p.done), move }); p.steps.forEach((s) => { s.el.classList.toggle('now', s === at && seen); s.sign?.update(0, true); }); return live ? r : null;
 }
 /** The end of a ride: stars and score from afar, and the way on in the middle of the row. */
-export function resultPage(S, { r, kind, id, news, fresh, ending, arms = 0, squats = 0, stuck = false }) {
+export function resultPage(S, { r, kind, id, news, fresh, ending, did = null, stuck = false }) {
   const g = S.game, won = r.won, w = kind === 'w', fly = kind === 'f', after = w ? null : g.save.after(kind, id), home = won && !w && g.save.complete(kind) && (!after || !g.save.data.seen.finale), rest = kind === 'f' ? 's' : 'f', to = won && !w && !home && !g.save.complete(rest) ? g.save.next(rest) : null, fact = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value)), total = h('strong', {}, '0'), long = fact(t('longest'), t('seconds', { n: r.longest.toFixed(r.longest < 10 ? 1 : 0) }));
   const again = { label: t('again'), go: () => g.again() }, map = { label: t('stages'), go: () => g.map() }, leave = { label: t('leave'), go: () => g.title() }, next = home ? { label: t('onward'), go: () => g.finale() } : { label: t('next'), note: after && nameOf(kind, after.id), go: () => g.play(kind, after.id) }, over = to ? [{ label: rowOf(rest), note: nameOf(rest, to.id), go: () => g.play(rest, to.id) }] : [], ease = { label: [icon('leaf'), t('level.ease')], note: t('level.easeNote'), line: true, go: () => g.easier() }, row = lead(S, won && (after || home) ? [again, next, ...over, map] : stuck ? [map, again, ease, leave] : [map, again, leave], 1);
   page(S, 'result', 'outcome' + (g.pose ? '.kept' : ''), [small(S, 'share', t('challenge'), () => S.share(g.shareData(r, kind, id))), won || w ? small(S, 'image', t('postcard'), () => g.postcard(r, kind, id)) : null, small(S, 'close', t('leave'), () => g.title())], h('div.show', {}, h('div.panel.result', {}, h('small.label', {}, nameOf(kind, id)), h('h2', {}, won ? t('won') : w ? lit(r) : t('lost')), won ? stars(r.stars) : null, w ? (r.lanterns ? strung(r.strung) : null) : h('p.line', {}, won ? ending : t('lostNote')),
-    h('div.sums', {}, h('div.total', {}, total, bestOf(news, r, w)), w ? h('dl', {}, fact(t('distance'), t('metres', { n: num(r.distance) })), fact(t('lasted'), clock(r.seconds)), arms ? fact(t('arms'), t('times', { n: arms })) : long, squats ? fact(t('ducks'), t('times', { n: squats })) : null) : h('dl', {}, fact(t('light'), Math.round(r.share * 100) + ' %'), fact(t('feathers'), plumes(r.feathers)), fly ? fact(t('rings'), `${r.hoops}/${r.hoopCount}`) : fact(t('perfects'), r.perfects))), w ? homing(g) : null, fresh || r.capped ? h('p.unlock', {}, fresh || t('level.third')) : null)), row, () => g.title()); countUp(total, r.score);
+    h('div.sums', {}, h('div.total', {}, total, bestOf(news, r, w)), w ? h('dl', {}, fact(t('distance'), t('metres', { n: num(r.distance) })), did ? null : fact(t('lasted'), clock(r.seconds)), long, did ? fact(t('flow'), '×' + r.bestMult) : null) : h('dl', {}, fact(t('light'), Math.round(r.share * 100) + ' %'), fact(t('feathers'), plumes(r.feathers)), fly ? fact(t('rings'), `${r.hoops}/${r.hoopCount}`) : fact(t('perfects'), r.perfects))), moved(g, r.traveler, did), w ? homing(g) : null, fresh || r.capped ? h('p.unlock', {}, fresh || t('level.third')) : null)), row, () => g.title()); countUp(total, r.score);
 }
 export function titlePage(S, { challenge }) {
   const g = S.game, today = () => { const w = g.save.today(g.level, g.day); return w?.dayLit ? lamps(w.dayLit) : ''; }, wind = { label: t('far.windway'), note: today(), go: () => g.play('w') }, where = challenge ? nameOf(challenge.kind, challenge.id) : '', [paths, flights] = ['s', 'f'].map((k) => ({ label: rowOf(k), note: rowNote(g.save, k), go: () => g.row(k) })), ease = level(S, () => { wind.i.textContent = today(); }), party = { label: t('party.menu'), note: t('party.few'), go: () => g.together() };
