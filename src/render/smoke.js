@@ -31,7 +31,7 @@ export class Smoke {
        float a=smoothstep(.38,.62,body*1.02+(puff-.62)*.95)*foot*open*vLook.x;if(a<.006)discard;
        vec2 w=fract(vec2(s*7.1,s*3.3)+vQ*vec2(.021,.030));w=abs(w*2.-1.)*.8+.1;vec3 c=texture2D(uMap,uWindow.xy+uWindow.zw*w).rgb;if(uMix>0.)c=mix(c,texture2D(uNext,uAfter.xy+uAfter.zw*w).rgb,smoothstep(.1,.9,uMix));
        float lit=n.g*.74+m.g*.26+(vQ.y-2.)*.012;vec3 day=mix(c,uLit,.62),dusk=mix(c,uShade,.55)*1.04;c=mix(dusk,day*1.06,smoothstep(.26,.70,lit));c+=uAccent*smoothstep(.66,.95,lit)*.12+uAccent*(1.-smoothstep(hole*.7,hole*1.7+.4,length(vQ-uWho)))*step(.05,hole)*.30;
-       float d=distance(vWorld.xz,uPlayer.xz);c=tide(pale(c,(1.-uColour)*.85),d);c=mix(c,uFog,smoothstep(46.,${SIGHT.toFixed(1)},d)*.55);gl_FragColor=vec4(c,min(.985,a)*uReady);${OUT}}`,
+       float d=distance(vWorld.xz,uPlayer.xz);c=weather(pale(c,(1.-uColour)*.85),d);c=mix(c,uFog,smoothstep(46.,${SIGHT.toFixed(1)},d)*.55);gl_FragColor=vec4(c,min(.985,a)*uReady);${OUT}}`,
     })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5.5; this.mesh.visible = false; scene.add(this.mesh); this.v = new T.Vector3();
   }
   /** How closed the sheet at s still is for somebody at `from`, 1 to 0. */
@@ -45,3 +45,5 @@ export class Smoke {
 }
 /** How much of a light at s is lost in the smoke between it and whoever stands at `from`, 0 to 1. */
 export function lost(course, s, from) { let k = 0; for (const m of course.smokes) { if (m.a > s) break; if (m.b < from) continue; k = Math.max(k, m.hide * Smoke.closed(m.b, from) * clamp((s - m.a) / (m.b - m.a))); } return k; }
+/** Whether what stands at s has smoke behind it in your sight, and none before it. */
+export const backed = (course, s, from) => course.smokes.some((m) => m.a > s && m.a < from + SIGHT) && !lost(course, s, from);

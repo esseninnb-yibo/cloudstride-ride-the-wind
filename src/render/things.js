@@ -2,6 +2,7 @@ import * as T from '../../vendor/three.module.js';
 import { canvasMap, handed, NOISE, OUT, PAINT, painted, texture } from './paint.js';
 import { GLOW, haloMaterial } from './light.js';
 import { flat, glowMap, styleOf } from './ground.js';
+import { backed } from './smoke.js';
 import { VIOLET } from './storm.js';
 import { FORK, hangs, LINTEL, spotOf } from '../core/course.js';
 import { clamp, hash } from '../core/math.js';
@@ -11,11 +12,12 @@ const DOOR = { w: 4.4, h: 1.2 };       // the opening under a lintel
 const BEAMS = [['rose', 'rail'], ['sail', 'flags'], ['lintel'], ['trunk', 'roots'], ['sandstone', 'gallery'], ['orbit']], BEAM = { w: 5.26, h: 1.644, low: .678 };
 const ARRIVE = 5.5;       // metres from the place where you have arrived to the beacon itself
 const art = (name, low) => `./assets/things/${name}${low ? '-low' : ''}.webp`;
+/** end: how much of it frays away on its left side. What can no longer be seen there must not hide the smoke behind it either, so it is torn off and not just made thinner. */
 function sprite(map, w, h, { cut = .2, sway = 0, foot = 0, end = 0 } = {}) {
   return new T.Mesh(new T.PlaneGeometry(w, h, 12, 6), painted({
     uniforms: { uMap: { value: map }, uFlap: { value: 0 }, uSway: { value: sway }, uThin: { value: 0 } }, side: T.DoubleSide, transparent: true,
     vertexShader: 'uniform float uFlap,uSway,uTime;varying vec2 vUv;varying vec3 vWorld;void main(){vUv=uv;vec3 p=position;float wing=max(0.,abs(uv.x-.5)-.12)/.38;p.z+=wing*wing*uFlap*.42;p.y+=wing*uFlap*.16;p.y+=sin(uTime*1.7+position.x*1.3)*uSway;vec4 w=modelMatrix*vec4(p,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-    fragmentShader: `uniform sampler2D uMap;uniform float uThin;varying vec2 vUv;varying vec3 vWorld;${PAINT}void main(){vec4 c=texture2D(uMap,vUv);if(c.a<${cut.toFixed(2)}||uThin>.99)discard;gl_FragColor=vec4(air(c.rgb*1.04,vWorld,16.),(1.-uThin)*smoothstep(${cut.toFixed(2)},.75,c.a)${foot ? `*smoothstep(${(foot * .25).toFixed(3)},${foot.toFixed(3)},vUv.y)` : ''}${end ? `*smoothstep(.01,${end.toFixed(3)},vUv.x)` : ''});${OUT}}`,
+    fragmentShader: `uniform sampler2D uMap;uniform float uThin;varying vec2 vUv;varying vec3 vWorld;${PAINT}${end ? NOISE : ''}void main(){vec4 c=texture2D(uMap,vUv);if(c.a<${cut.toFixed(2)}||uThin>.99)discard;${end ? `float e=vn(vUv*vec2(26.,11.))*.75;e=smoothstep(e,e+.22,smoothstep(.01,${end.toFixed(3)},vUv.x));if(e<.3)discard;` : ''}gl_FragColor=vec4(air(c.rgb*1.04,vWorld,16.),(1.-uThin)*smoothstep(${cut.toFixed(2)},.75,c.a)${foot ? `*smoothstep(${(foot * .25).toFixed(3)},${foot.toFixed(3)},vUv.y)` : ''}${end ? '*e' : ''});${OUT}}`,
   }));
 }
 /** A tuft of mist in the light of the world it lies in, for whatever reaches in from outside: its other end is nobody's business. */
@@ -56,9 +58,10 @@ export class Things {
     for (const [id, l] of this.live) {
       if (l.o.s < s - (l.keep || 6)) { this.drop(l); this.live.delete(id); continue; }
       if (l.bird) { const gap = l.o.s - s, x = spotOf(l.o, gap), next = spotOf(l.o, gap - .4); view.route.place(l.o.s, x, l.o.y === undefined ? 1.25 + Math.max(0, gap - 3) * .05 : l.o.y + 1.05, l.root.position); l.root.rotation.set(0, -view.route.at(l.o.s).yaw, (x - next) * 1.4); l.bird.material.uniforms.uFlap.value = view.calm ? 0 : Math.sin(view.time * 11 + l.o.id); }
+      const soft = l.mist || l.veil; if (soft) soft.renderOrder = backed(c, l.o.s, s) ? 5.6 : 4;       // mist and signs do not hold back what is drawn after them, and the smoke is drawn at 5.5
       if (l.over) { const gap = l.o.s - s, past = clamp((-gap - .15) / 1.5); l.sign.value = l.row ? 0 : clamp((gap - .8) / 3) * clamp((62 - gap) / 16); l.slab.material.uniforms.uThin.value = past; l.slab.position.y = l.over + (view.calm ? 0 : Math.sin(view.time * 1.3 + l.o.id) * .02); }       // once it is behind you it is between you and the camera: nothing of it may flare up in your face
       if (l.hoop) { const near = Math.max(0, 1 - (l.o.s - s) / 60), hit = view.hit === l.o.id; if (hit) l.hit = true; const gone = run.passed.has(l.o); for (const m of l.hoop) { const u = m.material.uniforms; if (l.hit) u.uDone.value += view.dt * 1.9; else if (gone) u.uGone.value = Math.min(1, u.uGone.value + view.dt * 4); } l.root.children[0].scale.setScalar(1 + Math.sin(view.time * 3 + l.o.id) * .02 + near * .03); }
-      else if (l.veil) l.veil.material.uniforms.uDone.value += (run.passed.has(l.o) ? 1 : 0) * view.dt * 2.2;
+      else if (l.veil) l.veil.material.uniforms.uDone.value += (run.passed.has(l.o) ? 1 : 0) * view.dt * 4;
       else if (l.lit) this.glow(l, l.o.worth ? (run.passed.has(l.o) ? 1 : clamp(1 - (l.o.s - s) / 34) * .3) : 1, view);
       else if (l.sides) for (const [i, side] of l.sides.entries()) { const taken = l.o.taken === null ? null : (i === 1) === l.o.taken; side.board.quaternion.copy(view.camera.quaternion); side.board.material.opacity += ((taken === null ? 1 : 0) - side.board.material.opacity) * Math.min(1, view.dt * 6); for (const m of side.rings) { const u = m.material.uniforms; if (taken) u.uDone.value += view.dt * 1.9; else if (taken === false) u.uGone.value = Math.min(1, u.uGone.value + view.dt * 4); } side.rings[0].scale.setScalar(1 + Math.sin(view.time * 3 + i * 2) * .02); }
     }
@@ -74,7 +77,7 @@ export class Things {
   }
   branch(o, view) {
     const root = this.stand(o.s, o.x, 0, view), half = o.w / 2, W = half + 1.9, H = W * .52, m = sprite(this.maps.branch, W, H, { cut: .12, sway: .02, end: .16 }); m.scale.x = -o.side; m.position.set(o.side * (half + 1.7 - W / 2), 1.42, 0); root.add(m);
-    const low = m.clone(); low.material = m.material; low.scale.set(-o.side * .86, -.8, 1); low.position.set(o.side * (half + 1.9 - W / 2), .70, .12); root.add(low); const mist = tuft(2.6, 2.9, hash(o.id) * 9); mist.position.set(o.side * (half + 1.6), 1.06, .2); mist.renderOrder = .1; root.add(mist); return { root };
+    const low = m.clone(); low.material = m.material; low.scale.set(-o.side * .86, -.8, 1); low.position.set(o.side * (half + 1.9 - W / 2), .70, .12); root.add(low); const mist = tuft(2.6, 2.9, hash(o.id) * 9); mist.position.set(o.side * (half + 1.6), 1.06, .2); root.add(mist); return { root, mist };
   }
   /** Which beam hangs there. In a row all of them are alike. */
   beam(o, view) { const l = BEAMS[view.worldAt(o.s)]; return 'beam-' + l[Math.floor(hash(o.id - (o.nth || 0)) * l.length)]; }
@@ -99,9 +102,9 @@ export class Things {
     const root = this.stand(g.s, g.x, 0, view), m = sprite(this.maps.gate, 4.3, 6.4, { cut: .12 }); m.position.y = 3.05; root.add(m);
     const veil = new T.Mesh(new T.PlaneGeometry(1.9, 3.7), this.shimmer()); veil.position.set(0, 1.85, .05); veil.renderOrder = 4; root.add(veil); return { root, veil };
   }
-  /** The light between two pillars. It bursts when you pass. */
+  /** The light between two pillars. It goes out as you pass, for then it hangs between you and the camera: nothing of it may flare up in your face. */
   shimmer() {
-    return painted({ uniforms: { uDone: { value: 0 } }, ...GLOW, vertexShader: 'varying vec2 vUv;varying vec3 vWorld;uniform float uDone;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position*(1.+uDone*.9),1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: `uniform float uDone;varying vec2 vUv;varying vec3 vWorld;${PAINT}${NOISE}void main(){vec2 q=vUv*2.-1.;float n=vn(vec2(q.x*5.+sin(q.y*4.+uTime)*.4,q.y*1.6-uTime*1.1));float k=(.07+.30*smoothstep(.55,.9,n)+.30*smoothstep(.5,.9,abs(q.x)))*(1.-smoothstep(.86,1.,abs(q.x)))*(1.-smoothstep(.45,1.,abs(q.y)))*max(0.,1.-uDone);k*=1.+uDone*1.5;gl_FragColor=vec4(uAccent*k*1.05,k*.6);}` });
+    return painted({ uniforms: { uDone: { value: 0 } }, ...GLOW, vertexShader: 'varying vec2 vUv;varying vec3 vWorld;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: `uniform float uDone;varying vec2 vUv;varying vec3 vWorld;${PAINT}${NOISE}void main(){vec2 q=vUv*2.-1.;float n=vn(vec2(q.x*5.+sin(q.y*4.+uTime)*.4,q.y*1.6-uTime*1.1));float k=(.07+.30*smoothstep(.55,.9,n)+.30*smoothstep(.5,.9,abs(q.x)))*(1.-smoothstep(.86,1.,abs(q.x)))*(1.-smoothstep(.45,1.,abs(q.y)))*max(0.,1.-uDone);gl_FragColor=vec4(uAccent*k*1.05,k*.6);}` });
   }
   /** A piece of the painted world floats close to the way. */
   /** A hanging rock. Once it is between the camera and you, it opens around you: whoever has bumped into it still sees where they fly. */

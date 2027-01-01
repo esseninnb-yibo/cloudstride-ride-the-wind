@@ -4,7 +4,7 @@ import { Bank } from './bank.js';
 import { Music, NEEDS } from './music.js';
 import { Voice } from './voice.js';
 import { WhaleVoice } from './whale.js';
-const GROUND = ['stone', 'wood', 'stone', 'wood', 'stone', 'glass'], FALLS = [1, .2, .7, 1, .4, 0], CHOICES = { tap: [0, 1], open: [0, 2, 3], back: [2, 0] };
+const GROUND = ['stone', 'wood', 'stone', 'wood', 'stone', 'glass'], FALLS = [1, .2, .7, 1, .4, 0], CHOICES = { tap: [0, 1], open: [0, 2, 3], back: [2, 0] }, THUNDER = 2.2;       // how loud the nearest thunder is
 
 /** Everything you hear. Silent until the first tap, still while paused, gentle with mistakes. */
 export class Audio {
@@ -37,7 +37,7 @@ export class Audio {
     this.world = world; if (mode !== 'run' || !this.ctx) this.mode = mode; this.waiting = mode === 'run'; this.bank.need(...NEEDS[world], 'harp', 'glass', 'bell'); if (!this.ctx) return;
     this.music.play(world); this.music.player(); this.music.setMode(this.mode === 'run' ? 'title' : this.mode); void force;
   }
-  begin(run) { this.run = run; this.mode = 'run'; this.waiting = false; this.warned.clear(); this.foot = 0; this.big.need('catch', 'spout', 'moan', 'glow', 'ask', 'mid', 'low', 'high', ...(run.course.endless ? ['far'] : [])); if (!this.ctx) return; this.music.setMode('run'); this.music.energy = 0; }
+  begin(run) { this.run = run; this.mode = 'run'; this.waiting = false; this.warned.clear(); this.foot = 0; this.big.need('catch', 'spout', 'moan', 'glow', 'ask', 'mid', 'low', 'high', ...(run.course.endless ? ['far'] : [])); if (run.course.endless) this.air.shelf.need('storm-0', 'storm-1', 'storm-2'); if (!this.ctx) return; this.music.setMode('run'); this.music.energy = 0; }
   volume(music, sound, now = false) { this.level = { music, sound }; if (!this.ctx) return; const m = music ** 1.7 * 1.25, s = sound ** 1.7 * 1.2; for (const [g, v] of [[this.musicBus, m], [this.musicEcho, m], [this.soundBus, s], [this.soundEcho, s]]) if (now) g.gain.value = v; else g.gain.setTargetAtTime(v, this.now, .03); }
   /** Somebody speaks for so many seconds: the music goes down by six decibels, the sounds by four, the hall in between. 0: they have been interrupted. */
   yield(sec) {
@@ -61,6 +61,11 @@ export class Audio {
   rung(k, from = 72, t = this.now) { return this.music.rung(this.music.chordAt(t), from, k); }
   /** A run of harmony notes, up or down. */
   gliss({ n = 10, gap = .03, from = 62, down = false, v = .2, name = 'harp', t = this.now, pan = .5, to = this.far }) { for (let i = 0; i < n; i++) { const k = down ? n - 1 - i : i; this.tone(name, this.rung(k, from, t), { t: t + i * gap, v: v * (down ? 1 - .4 * i / n : .55 + .45 * i / n), pan: (i / n * 2 - 1) * pan * (down ? -1 : 1), to }); } }
+  /** Thunder behind the clouds. far: 0 to 1. The farther away the lightning was, the later, the softer and the deeper it comes. Until the recordings have arrived it is made of wind. */
+  thunder({ pan = 0, far = .5 } = {}) {
+    if (!this.ready) return; const r = this.rand, after = .6 + 1.6 * far, v = THUNDER * (1 - .45 * far), n = this.rolled = ((this.rolled ?? 2) + 1 + Math.floor(r() * 2)) % 3; this.music.dip(this.now + after, .8, 1.4);
+    if (!this.air.play(`storm-${n}`, { v, pan: pan * .7, rate: 1.06 - .16 * far + .06 * r(), low: 45, after, out: this.far })) for (let i = 0; i < 3; i++) this.whoosh({ t: this.now + after + i * .34, dur: 1.1 + r() * .6, from: 430 - 70 * i, to: 130, v: .3 * v * .72 ** i, q: .5, peak: .12, pan: pan * .7, out: this.far });
+  }
   /** The voice of the cloud whale. */
   call({ t = this.now, dur = 2.4, path = [58, 92, 66], v = .3, bright = 620 }) {
     const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(), low = c.createBiquadFilter(), body = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), depth = c.createGain(); o.type = 'sawtooth'; o2.type = 'sine'; low.type = 'lowpass'; low.Q.value = 1.2; body.type = 'peaking'; body.Q.value = 2.4; body.gain.value = 9; lfo.frequency.value = 4.3; depth.gain.value = 22; lfo.connect(depth); depth.connect(o.detune); depth.connect(o2.detune);

@@ -59,8 +59,9 @@ export function titlePage(S, { challenge }) {
   const row = challenge ? lead(S, [wind, paths, { label: t('accept'), note: where, go: () => g.accept(challenge) }, flights, ease], 2) : lead(S, [wind, party, paths, flights, ease], g.save.data.row === 'f' ? 3 : 2);
   page(S, 'title', 'hall', [...S.corner(), word(S, t('camera.stop'), () => { g.camera.stop(); g.title(); }), whole(S)], h('div.show', {}, h('div.logo', {}, h('h1', {}, t('title')), h('div', { html: ICONS.rule }), h('p.sub', {}, t('subtitle'))), h('p.tag', {}, challenge ? t('invite', { name: challenge.name || t('someone'), where, score: num(challenge.score) }) : t('tagline'))), row);
 }
+/** While people take turns there are no stages to choose: everybody flies the same way. */
 export function pausePage(S, why) {
-  const g = S.game, row = lead(S, [level(S), { label: t('again'), go: () => g.again() }, { label: t('resume'), go: () => g.resume() }, { label: t('leave'), go: () => g.quit() }], 2);
+  const g = S.game, map = g.party ? [] : [{ label: t('stages'), go: () => g.stages() }], row = lead(S, [level(S), { label: t('again'), go: () => g.again() }, { label: t('resume'), go: () => g.resume() }, ...map, { label: t('leave'), go: () => g.quit() }], 2);
   page(S, 'pause', 'rest', [word(S, t('settings'), () => g.settings('pause')), word(S, t('camera.practice'), () => g.cameraPage('pause')), whole(S)], h('div.show', {}, h('div.panel', {}, h('h2', {}, t('paused')), h('div', { html: ICONS.rule }), h('p.line', {}, why || S.help()))), row, () => g.resume());
 }
 /** The stages of a row, one large picture after the other, and at the end the way over to the other row. */

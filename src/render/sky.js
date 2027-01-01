@@ -4,27 +4,27 @@ import { WORLDS } from '../data/worlds.js';
 import { clamp, hash } from '../core/math.js';
 
 const url = (world, low) => `./assets/worlds/${WORLDS[world].key}${low ? '-low' : ''}.webp`;
+const RISE = .6;       // seconds until the glow of a beacon is at its brightest
 // A quiet patch of painted cloud in every picture: [left, top, width, height] from the top left.
 const CLOUDS = [[.53, .68, .14, .30], [.45, .80, .20, .19], [.52, .87, .17, .12], [.515, .74, .08, .24], [.37, .77, .33, .21], [.45, .85, .24, .14]];
 
 /** The painted world. It starts as a pale wash; gathered light lets the colour bleed back in from the horizon. */
 export class Sky {
   constructor(scene, low = false) {
-    this.low = low; this.world = -1; this.mix = 1; this.scale = new T.Vector2(1, 1);
-    this.uniforms = { uMap: { value: null }, uNext: { value: null }, uMix: { value: 0 }, uReady: { value: 0 }, uScale: { value: this.scale }, uPan: { value: new T.Vector2() }, uPush: { value: 0 }, uWash: { value: new T.Color(0xe1e7d3) }, uFlash: { value: 0 } };
+    this.low = low; this.world = this.seen = -1; this.mix = 1; this.scale = new T.Vector2(1, 1);
+    this.uniforms = { uMap: { value: null }, uNext: { value: null }, uMix: { value: 0 }, uReady: { value: 0 }, uScale: { value: this.scale }, uPan: { value: new T.Vector2() }, uPush: { value: 0 }, uWash: { value: new T.Color(0xe1e7d3) }, uGlow: { value: 0 }, uBolt: { value: new T.Vector3() } };
     this.material = painted({
       uniforms: this.uniforms, depthTest: false, depthWrite: false,
       vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,.9999,1.);}',
-      fragmentShader: `uniform sampler2D uMap,uNext;uniform float uMix,uReady,uPush,uFlash;uniform vec2 uScale,uPan;uniform vec3 uWash;varying vec2 vUv;${PAINT}${NOISE}
+      fragmentShader: `uniform sampler2D uMap,uNext;uniform float uMix,uReady,uPush,uGlow;uniform vec2 uScale,uPan;uniform vec3 uWash,uBolt;varying vec2 vUv;${PAINT}${NOISE}
       void main(){vec2 uv=(vUv-.5)*uScale+.5+uPan;vec2 q=uv-vec2(.5,.6);float near=smoothstep(.10,.60,length(q*vec2(1.,1.2)));uv-=q*near*uPush;uv=clamp(uv,vec2(.002),vec2(.998));
        vec3 c=texture2D(uMap,uv).rgb;float n=fbm(uv*vec2(5.5,3.4)+3.);
        if(uMix>0.){vec3 d=texture2D(uNext,uv).rgb;float k=smoothstep(uMix*1.5-.5,uMix*1.5,n*.7+length(q)*.6);c=mix(d,c,k);}
        float l=dot(c,vec3(.3,.59,.11));vec3 wash=mix(uWash,vec3(1.),.34)*(.40+.66*sqrt(l));
        float front=n*.62+length(q*vec2(1.25,1.))*.92,edge=uColour*1.62;float k=1.-smoothstep(edge-.26,edge+.02,front);
-       vec3 col=mix(wash,c,k);col+=uAccent*smoothstep(0.,.12,k)*(1.-smoothstep(.12,.75,k))*.16;
-       float w=front-uTide.y,crest=exp(-w*w*520.),wake=smoothstep(-.40,-.03,w)*(1.-smoothstep(-.03,.03,w)),g=dot(col,vec3(.3,.59,.11));col=mix(col,max(g+(col-g)*1.7,0.)*1.04,min(1.,wake*uTide.z));col=mix(col,uAccent*(.70+.75*l)+.08*l,min(.86,crest*uTide.z*.82));       // the wave: a golden crest, and behind it the colours glow for a moment
-       if(uStorm>0.){float roll=fbm(uv*vec2(3.6,6.4)+vec2(uTime*.045,-uTime*.014)),low=smoothstep(.75,.15,uv.y),g=dot(col,vec3(.3,.59,.11));vec3 dark=(col*.5+g*.5)*vec3(.22,.215,.38)*(.30+1.35*roll)+vec3(.004,.003,.018);dark=mix(dark,uFog,low*.45);col=mix(col,dark,uStorm);}
-       col=mix(uWash,col,uReady);col+=uAccent*uFlash*exp(-dot(q,q)*9.);gl_FragColor=vec4(col,1.);${OUT}}`,
+       vec3 col=mix(wash,c,k);
+       if(uStorm>0.){float roll=fbm(uv*vec2(3.6,6.4)+vec2(uTime*.045,-uTime*.014)),low=smoothstep(.75,.15,uv.y),g=dot(col,vec3(.3,.59,.11));vec3 dark=(col*.5+g*.5)*vec3(.22,.215,.38)*(.30+1.35*roll)+vec3(.004,.003,.018);vec2 b=(uv-uBolt.xy)*vec2(1.78,.85);dark+=vec3(.50,.45,.92)*uBolt.z*(.3+g)*(.12+1.5*roll*roll)*exp(-dot(b,b)*42.);dark=mix(dark,uFog,low*.45);col=mix(col,dark,uStorm);}
+       col=mix(uWash,col,uReady);col=1.-(1.-min(col,1.))*(1.-uAccent*uGlow*exp(-dot(q,q)*7.));gl_FragColor=vec4(col,1.);${OUT}}`,
     });
     this.mesh = new T.Mesh(new T.PlaneGeometry(2, 2), this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = -100; scene.add(this.mesh);
     this.scenery = new Scenery(scene, low); this.clouds = new Clouds(scene, this.uniforms, low);
@@ -35,15 +35,17 @@ export class Sky {
   /** Swap the painting at once, or let the next one bleed through. */
   async show(world, { now = true, long = 1.8 } = {}) {
     if (this.world === world && now) return true; this.world = world; const entry = this.load(world), ok = await entry.ready; if (this.world !== world || !ok) return !!ok;
-    if (now || !this.uniforms.uMap.value) { this.uniforms.uMap.value = entry.map; this.uniforms.uMix.value = 0; this.next = null; this.clouds.setWorld(world); }
-    else { if (this.next && this.uniforms.uMix.value > .5) this.settle(); this.uniforms.uNext.value = entry.map; this.next = entry.map; this.long = long; this.uniforms.uMix.value = .001; this.clouds.setWorld(world, true); }
+    if (now || !this.uniforms.uMap.value) { this.uniforms.uMap.value = entry.map; this.uniforms.uMix.value = 0; this.next = null; this.seen = world; this.clouds.setWorld(world); }
+    else { if (this.next && this.uniforms.uMix.value > .5) this.settle(); this.uniforms.uNext.value = entry.map; this.next = entry.map; this.coming = world; this.long = long; this.uniforms.uMix.value = .001; this.clouds.setWorld(world, true); }
     return true;
   }
-  /** The next painting is the painting now. */
-  settle() { this.uniforms.uMap.value = this.next; this.uniforms.uMix.value = 0; this.next = null; this.clouds.settle(); }
+  /** A beacon begins to burn: the sky behind it glows, slowly up and slowly down, never like a flash. k: how brightly. */
+  glow(k) { this.lit = { t: 0, k }; }
+  /** The next painting is the painting now. seen: whose it is; until then the world has changed, but not what you see. */
+  settle() { this.seen = this.coming; this.uniforms.uMap.value = this.next; this.uniforms.uMix.value = 0; this.next = null; this.clouds.settle(); }
   update(dt, view) {
     const u = this.uniforms, aspect = view.camera.aspect, image = 1599 / 900;
-    u.uReady.value = Math.min(1, u.uReady.value + (u.uMap.value ? dt * 1.6 : 0)); u.uFlash.value *= Math.exp(-dt * 2.4);
+    u.uReady.value = Math.min(1, u.uReady.value + (u.uMap.value ? dt * 1.6 : 0)); if (this.lit) { const t = this.lit.t += dt; u.uGlow.value = t > 5 ? 0 : this.lit.k * (t < RISE ? .5 - .5 * Math.cos(t / RISE * Math.PI) : Math.exp((RISE - t) * 1.5)); if (t > 5) this.lit = null; }
     if (this.next) { u.uMix.value += dt / this.long; if (u.uMix.value >= 1) this.settle(); }
     // The painting is a distant plane: it leans against every bend of the route and slowly comes closer.
     const zoom = .80 - .10 * view.progress, tall = Math.min(1, aspect / image), wide = Math.min(1, image / aspect);
@@ -72,7 +74,7 @@ class Scenery {
       uniforms: { uHere: this.here, uMap: { value: texture('./assets/props/' + kind.file).map } }, transparent: true, depthWrite: false, side: T.DoubleSide,
       vertexShader: 'varying vec2 vUv;varying vec3 vWorld;varying float vNear;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;vec4 p=viewMatrix*w;vNear=-p.z;gl_Position=projectionMatrix*p;}',
       fragmentShader: `uniform sampler2D uMap;uniform float uHere;varying vec2 vUv;varying vec3 vWorld;varying float vNear;${PAINT}
-      void main(){vec4 c=texture2D(uMap,vUv);float a=c.a*uHere*smoothstep(3.,9.,vNear);if(a<.01)discard;float d=distance(vWorld.xz,uPlayer.xz);vec3 col=tide(pale(c.rgb,(1.-uColour)*.85),d);
+      void main(){vec4 c=texture2D(uMap,vUv);float a=c.a*uHere*smoothstep(3.,9.,vNear);if(a<.01)discard;float d=distance(vWorld.xz,uPlayer.xz);vec3 col=weather(pale(c.rgb,(1.-uColour)*.85),d);
        col=mix(col,uFog,smoothstep(50.,190.,d)*.92);gl_FragColor=vec4(col,a*(1.-smoothstep(170.,200.,d)));${OUT}}`,
     });
   }
@@ -100,7 +102,7 @@ class Clouds {
       vertexShader: 'attribute vec4 aPlace;attribute vec3 aLook;varying vec2 vUv;varying vec3 vLook,vWorld;varying float vNear;void main(){vUv=uv;vLook=aLook;vWorld=aPlace.xyz;vec4 p=viewMatrix*vec4(aPlace.xyz,1.);vNear=-p.z;p.xy+=position.xy*vec2(aPlace.w,aPlace.w*.46);gl_Position=projectionMatrix*p;}',
       fragmentShader: `uniform sampler2D uMap,uNext;uniform vec4 uWindow,uAfter;uniform float uReady,uMix;varying vec2 vUv;varying vec3 vLook,vWorld;varying float vNear;${PAINT}${NOISE}
       void main(){vec2 q=vUv*2.-1.;float body=1.-length(q*vec2(1.,1.12)+vec2(0.,.12));float n=fbm(vUv*vec2(3.6,2.2)+vLook.x*17.+uTime*.012);float a=smoothstep(.02,.52,body+n*.62-.36);
-       vec2 w=vec2(vLook.y,vLook.z)*.45+vUv*.55;vec3 c=texture2D(uMap,uWindow.xy+uWindow.zw*w).rgb;if(uMix>0.)c=mix(c,texture2D(uNext,uAfter.xy+uAfter.zw*w).rgb,smoothstep(.1,.9,uMix));c=mix(c,c*1.12+.03,smoothstep(.3,1.,vUv.y));float d=distance(vWorld.xz,uPlayer.xz);c=tide(pale(c,(1.-uColour)*.85),d);
+       vec2 w=vec2(vLook.y,vLook.z)*.45+vUv*.55;vec3 c=texture2D(uMap,uWindow.xy+uWindow.zw*w).rgb;if(uMix>0.)c=mix(c,texture2D(uNext,uAfter.xy+uAfter.zw*w).rgb,smoothstep(.1,.9,uMix));c=mix(c,c*1.12+.03,smoothstep(.3,1.,vUv.y));float d=distance(vWorld.xz,uPlayer.xz);c=weather(pale(c,(1.-uColour)*.85),d);
        c=mix(c,uFog,smoothstep(70.,180.,d)*.7);a*=smoothstep(4.,15.,vNear)*(1.-smoothstep(120.,178.,d))*.86*uReady;if(a<.004)discard;gl_FragColor=vec4(c,a);${OUT}}`,
     })); this.mesh.frustumCulled = false; this.mesh.renderOrder = -20; scene.add(this.mesh); this.v = new T.Vector3();
   }
