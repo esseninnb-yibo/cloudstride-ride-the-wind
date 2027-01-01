@@ -49,13 +49,14 @@ class Game {
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostContext = true; if (this.state === 'run' && !this.paused) this.pauseScreen(); }); this.canvas.addEventListener('webglcontextrestored', () => { this.lostContext = false; });       // a phone that was locked may have forgotten all pictures; three.js sends them again, and the ride goes on
     requestAnimationFrame((now) => { this.last = this.beat = now; this.frame(now); }); await this.title(true); document.getElementById('boot').classList.add('gone'); setTimeout(() => document.getElementById('boot')?.remove(), 900); await this.rehearse(); if (!this.save.data.seen.prologue) { this.audio.whale('soon'); this.audio.voice.need('narrator/prologue', 'narrator/homeward'); } this.view.prepare(this.run, () => this.state !== 'run');
   }
-  makeView() { const s = this.save.data.settings; this.view = new View(this.canvas, { quality: s.quality, calm: this.calm }); this.view.veil = 1; }
+  makeView() { const s = this.save.data.settings; this.view = new View(this.canvas, { quality: s.quality, calm: this.calm }); this.view.veil = 1; this.view.storm.onFlash = (bolt) => this.audio.thunder(bolt); }
 
   // --- pages ---------------------------------------------------------------------
   /** A browser needs a fifth of a second to paint the score line for the first time. It does so as soon as the title is there, too faint to be seen, and not in your first step. */
   async rehearse() { const h = this.hud, e = h.root; if (this.state !== 'title') return; e.inert = true; e.style.opacity = .004; h.begin(this.run, { label: t('places.0') }); h.announce(t('places.0'), t('homeward')); await wait(200); if (this.state === 'title') h.off(); e.style.opacity = ''; e.inert = false; }
-  async title(first = false) {
-    this.trip = { t: 0, next: null, ready: false }; const token = ++this.token, c = this.challenge, id = c ? c.id % 6 : this.save.next(this.save.data.row).id, world = c && c.kind === 'w' ? null : id; this.party = null; this.leaveRun(); this.state = 'title'; this.audio.scene('title', id); this.screens.title({ challenge: c });
+  /** stages: these paths, or flights, are shown at once, and the title page stays behind them. */
+  async title(first = false, stages = null) {
+    this.trip = { t: 0, next: null, ready: false }; const token = ++this.token, c = this.challenge, id = c ? c.id % 6 : this.save.next(this.save.data.row).id, world = c && c.kind === 'w' ? null : id; this.party = null; this.leaveRun(); this.state = 'title'; this.audio.scene('title', id); if (stages) this.map(stages); else this.screens.title({ challenge: c });
     const course = world === null ? new Windway(c.id) : c?.kind === 'f' ? flight(id) : skyway(id, this.level); await this.stage(course, token, { seed: 11 + id, instant: first }); if (token !== this.token) return; this.view.heroGoal = 1; this.view.aside = 0; if (first) this.view.hero = 1; this.view.drain = 1;
   }
   /** Whoever looks at the title for a while sees one painted world after the other: all that the whale is about to take. The next painting is fetched while you look at this one. */
@@ -75,6 +76,10 @@ class Game {
   quit() {
     const r = this.run; if (!'wr'.includes(this.kind) || !r?.lanterns || r.phase === 'over' || !['run', 'pass'].includes(this.state)) return this.title();
     this.token++; this.paused = false; this.screens.clear(); this.audio.hold(false); r.close(false); for (const e of r.drain()) this.event(e);
+  }
+  /** From the pause straight to the stages. On the endless way what already burns is kept here, too. */
+  stages() {
+    const w = this.kind === 'w', lit = w && this.run.lanterns; if (lit) this.quit(); this.title(false, w ? this.save.data.row : this.kind); if (lit) this.screens.toast(t('lamps.kept', { n: lamps(lit) }));
   }
   /** Practise with the camera: from the title, or in the middle of a run. */
   cameraPage(from = this.state === 'run' ? 'pause' : ['count', 'mode', 'turn'].includes(this.screens.name) ? this.screens.name : 'title') { if (from === 'pause') { if (this.run.phase === 'over') return; this.halt(); } else if (!['title', 'pass'].includes(this.state)) return void this.title().then(() => this.cameraPage('title')); this.screens.camera(from); }

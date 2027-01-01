@@ -29,7 +29,7 @@ export class View {
     this.canvas = canvas; const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }); r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.NoToneMapping; r.autoClear = true; r.info.autoReset = true;
     const weak = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 3; this.preference = quality; this.weak = weak; this.box = null; this.pace = new Pace({ low: quality === 'low' || (quality === 'auto' && weak), size: (low) => this.dots(low) }); this.calm = calm;
     this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(52, 1, .1, 420); this.finish = new Finish(r); this.route = new Route(1, 1); this.time = 0; this.s = 0; this.dt = 0; this.yaw = 0; this.pitch = 0; this.progress = 0; this.eye = new T.Vector3(); this.delta = new T.Vector3(); this.last = new T.Vector3(); this.trauma = 0; this.kick = 0; this.veil = 0; this.veilGoal = 0; this.stride = 0; this.world = 0; this.flow = 0; this.colour = 0; this.camX = 0; this.camY = 0; this.roll = 0; this.fov = 52; this.orbit = 0; this.orbitGoal = 0; this.rush = 0; this.high = 0; this.hit = null;
-    this.sky = new Sky(this.scene, this.low); this.ground = new Ground(this.scene); this.lights = new Lights(this.scene); this.wind = new Wind(this.scene); this.trail = new Trail(this.scene); this.things = new Things(this.scene, this.low); this.fx = new Effects(this.scene, this.low); this.whale = new Whale(this.scene, this.low); this.arc = new Arc(this.scene); this.storm = new Storm(this.scene, this.low); this.smoke = new Smoke(this.scene, this.sky.clouds.uniforms, this.low); this.shade = new Shades(this); this.hero = 0; this.heroGoal = 0; this.aside = 0; this.peek = null; this.px = this.py = 0; this.drain = this.tide = null; this.seed = new Windseed(this.scene, texture('./assets/things/windseed.webp').map);
+    this.sky = new Sky(this.scene, this.low); this.ground = new Ground(this.scene); this.lights = new Lights(this.scene); this.wind = new Wind(this.scene); this.trail = new Trail(this.scene); this.things = new Things(this.scene, this.low); this.fx = new Effects(this.scene, this.low); this.whale = new Whale(this.scene, this.low); this.arc = new Arc(this.scene); this.storm = new Storm(this.scene, this.low, this.sky.uniforms); this.smoke = new Smoke(this.scene, this.sky.clouds.uniforms, this.low); this.shade = new Shades(this); this.hero = 0; this.heroGoal = 0; this.aside = 0; this.peek = null; this.px = this.py = 0; this.drain = this.tide = null; this.seed = new Windseed(this.scene, texture('./assets/things/windseed.webp').map);
     this.shadow = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: glowMap(), color: 0x1b2f3a, transparent: true, opacity: .5, depthWrite: false, toneMapped: false })); this.shadow.renderOrder = 2; this.scene.add(this.shadow); this.v = new T.Vector3(); this.w = new T.Vector3(); this.frames = 0; this.p = {};
   }
   /** The traveler before stays until the new one has arrived. */
@@ -40,7 +40,7 @@ export class View {
   gather() { for (const { id } of TRAVELERS) figure(id).catch(() => {}); }
   /** Prepare a course. Resolves when its painting is on the easel. */
   async load(course, { seed = 1, traveler = 'aerin', cloak = 0 } = {}) {
-    const dressed = this.setTraveler(traveler, cloak); this.course = course; this.world = course.world; const first = this.worldAt(course.start?.s || 0); this.world = first; this.route = new Route(seed, WORLDS[first].bend); this.ground.reset(course, this.route); this.wind.reset(); this.trail.reset(); this.things.reset(); this.storm.reset(); this.s = 0; this.camX = this.camY = this.high = 0; this.colour = 0; this.progress = 0; this.tide = null; this.seed.first = true; this.seed.fly = []; this.fx.list = []; for (const r of this.fx.ribbons) r.p = []; this.paintWorld(first); await Promise.all([dressed, this.sky.show(first), this.things.ready, this.things.expect(course, this)]);
+    const dressed = this.setTraveler(traveler, cloak); this.course = course; this.world = course.world; const first = this.worldAt(course.start?.s || 0); this.world = first; this.route = new Route(seed, WORLDS[first].bend); this.ground.reset(course, this.route); this.wind.reset(); this.trail.reset(); this.things.reset(); this.storm.reset(!!course.endless); this.s = 0; this.camX = this.camY = this.high = 0; this.colour = 0; this.progress = 0; this.tide = null; this.seed.first = true; this.seed.fly = []; this.fx.list = []; for (const r of this.fx.ribbons) r.p = []; this.paintWorld(first); await Promise.all([dressed, this.sky.show(first), this.things.ready, this.things.expect(course, this)]);
   }
   /** What you will meet gets ready while you read the title, a little at a time: shaders compile beside the game, pictures go to the graphics card. None of it is shown. more: whether there is time for it; a ride that has begun comes first. */
   async prepare(run, more) {
@@ -53,7 +53,7 @@ export class View {
   /** On the endless way: where you will be after the next two rings, made ready while you still run through this world. */
   foresee(world) { this.sky.expect(world, this.renderer); this.ground.expect(world, this.renderer); }
   /** Back to the first step of the same course. */
-  restart() { this.ground.reset(this.course, this.route); this.wind.reset(); this.trail.reset(); this.things.reset(); this.storm.reset(); this.s = 0; this.camX = this.camY = this.high = 0; this.seed.first = true; this.seed.fly = []; this.fx.list = []; for (const r of this.fx.ribbons) r.p = []; this.trauma = 0; this.tide = null; const w = this.worldAt(this.course.start?.s || 0); if (w !== this.world) { this.paintWorld(w); this.sky.show(w, { now: false, long: .9 }); } }
+  restart() { this.ground.reset(this.course, this.route); this.wind.reset(); this.trail.reset(); this.things.reset(); this.storm.reset(!!this.course.endless); this.s = 0; this.camX = this.camY = this.high = 0; this.seed.first = true; this.seed.fly = []; this.fx.list = []; for (const r of this.fx.ribbons) r.p = []; this.trauma = 0; this.tide = null; const w = this.worldAt(this.course.start?.s || 0); if (w !== this.world) { this.paintWorld(w); this.sky.show(w, { now: false, long: .9 }); } }
   setQuality(q) { this.preference = q; this.low = q === 'low' || (q === 'auto' && this.weak); this.scale = 1; this.pace.clear(); }
   /** The finished picture without interface, for postcards. */
   snapshot(run, you = null) { const was = [this.low, this.scale, this.guest]; this.low = false; this.scale = 1; this.guest = null; this.update(0, run, { you }); [this.low, this.scale, this.guest] = was; return this.canvas; }
@@ -75,7 +75,7 @@ export class View {
   get low() { return this.pace.low; } set low(v) { this.pace.low = v; } get scale() { return this.pace.scale; } set scale(v) { this.pace.scale = v; } get guest() { return this.pace.guest; } set guest(v) { this.pace.guest = v; }
 
   /** Petals and light around the one who has won. */
-  fete(tone) { const p = this.traveler.root.position; for (const [n, up, kind] of [[46, 5, 1], [30, 3.4, 0]]) this.fx.spark(this.w.copy(p).setY(p.y + 1.2), { n, speed: 3.6, up, size: kind ? .32 : .22, life: 2.2, tone, bright: kind ? 1.1 : 1.8, spread: 1.5, gravity: -3, kind }); this.fx.ring(this.w, tone, 5, { flat: false, camera: this.camera }); if (!this.calm) this.sky.uniforms.uFlash.value = .7; }
+  fete(tone) { const p = this.traveler.root.position; for (const [n, up, kind] of [[46, 5, 1], [30, 3.4, 0]]) this.fx.spark(this.w.copy(p).setY(p.y + 1.2), { n, speed: 3.6, up, size: kind ? .32 : .22, life: 2.2, tone, bright: kind ? 1.1 : 1.8, spread: 1.5, gravity: -3, kind }); this.fx.ring(this.w, tone, 5, { flat: false, camera: this.camera }); if (!this.calm) this.sky.glow(.35); }
   update(dt, run, { still = false, you = null, cheer = false } = {}) {
     if (!this.traveler || !this.resize()) return; this.dt = dt; this.time += dt; const lead = run.phase === 'run' ? run.carry : 0, s = this.s = run.s + run.v * lead, lx = run.x + run.vx * lead, ly = run.grounded ? run.y : run.y + run.vy * lead, tr = this.traveler, r = this.route, at = r.at(s, this.p), tilt = run.floor ? run.slope(run.floor) : 0; this.route.ensure(Math.ceil(s) + 180);
     // what the light has given back
@@ -90,12 +90,9 @@ export class View {
     this.ground.update(run, s); this.lights.update(this, run); this.wind.update(this, run, WORLDS[this.world].wind); this.trail.update(this, run); this.things.update(this, run); this.arc.update(dt, this, run); this.storm.update(dt, this, run); this.smoke.update(this, run); this.shade.update(dt, this, run); this.seed.update(dt, this, tr.root.position, this.flow, run.lean, run.low); this.fx.update(dt, this, run, tr); this.whale.update(this, run, (run.lostX || 0) + (run.side || 0) * 1.4); this.sky.update(dt, this);
     this.veil = approach(this.veil, this.veilGoal, 5, dt); if (this.linked !== this.course) { this.linked = this.course; this.finish.link(this.scene, this.camera); } this.finish.render(this.scene, this.camera, { rush: this.calm || this.low ? 0 : this.rush, veil: this.veil });
   }
-  /** A wave of light sets out from you, runs along the path and up into the sky, and takes the colour with it. to: how much of the sky it fills. */
-  wave(to, { long = 1.7, strong = 1 } = {}) { this.tide = { t: 0, from: this.colour, to, long, strong: strong * (this.calm ? .35 : 1) }; }
-  flood(dt) {
-    const w = this.tide, u = G.uTide.value; if (!w) return void (u.z = 0); w.t += dt / w.long; const t = clamp(w.t), far = Math.max(.9, w.to + .1), sky = lerp(.06, far, clamp((t - .1) / .9) ** 1.2); this.colour = Math.max(this.colour, Math.min(w.to, sky)); if (w.t >= 1) { this.tide = null; u.z = 0; return; }
-    u.set(150 * t ** 1.7, sky * 1.62, w.strong * clamp(t * 7) * (1 - clamp((sky - w.to + .06) / (far - w.to + .06)) ** .8));      // it runs on to the rim of the sky, but the colour stays behind
-  }
+  /** The colours come back: from where they already are they bleed on into the grey, with no flash and nothing that runs across the picture. to: how much of the sky they fill, long: in how many seconds. */
+  bloom(to, long = 2.6) { this.tide = { t: 0, from: this.colour, to, long }; }
+  flood(dt) { const w = this.tide; if (!w) return; w.t = Math.min(1, w.t + dt / w.long); this.colour = Math.max(this.colour, lerp(w.from, w.to, 1 - (1 - w.t) ** 2)); if (w.t >= 1) this.tide = null; }
   cameraRig(dt, run, s, lx, ly, at, still) {
     const c = this.camera, narrow = clamp((1.15 - c.aspect) / .65), lost = run.phase === 'lost' && run.timer < 1.5 ? clamp(run.timer * 1.6) : 0, home = run.phase === 'finish' || run.result?.won ? clamp((run.timer - .6) / 2.4) : 0, low = this.stoop = approach(this.stoop || 0, this.calm ? 0 : run.low, 11, dt); this.camX = approach(this.camX, lx, 7, dt); this.camY = approach(this.camY, Math.max(ly, -1), run.grounded ? 9 : 6, dt); this.orbit = approach(this.orbit, this.orbitGoal, 2, dt);
     // in open sky the camera flies along, high enough to see the way ahead above your head; it sinks its nose in a dive and lifts it with you
@@ -142,10 +139,10 @@ export class View {
       case 'mult': fx.ring(this.w.copy(p).setY(p.y + 1), a, 2.6, { flat: false, camera: this.camera }); break;
       case 'petal': fx.spark(this.w.copy(p).setY(p.y + 1.2), { n: 16, speed: 2.6, up: 1.6, size: .30, life: 1.2, tone: 0xffb8cc, bright: 1.1, kind: 1, along }); break;
       case 'mark': if (e.id === 'whale') this.whale.show(this, run); break;
-      case 'bloom': this.wave(run.colour); if (!this.calm) this.kick = Math.max(this.kick, .22); this.petals(run, this.low ? 12 : 30); fx.ring(feet, a, 6); break;
+      case 'bloom': this.bloom(run.colour); if (!this.calm) this.kick = Math.max(this.kick, .22); this.petals(run, this.low ? 12 : 30); fx.ring(feet, a, 6); break;
       case 'fork': fx.spark(p, { n: 34, speed: 6, up: 1, size: .28, life: .9, tone: e.storm ? VIOLET : tone, bright: 1.9, spread: 2, along }); fx.ring(this.w.copy(p).setY(p.y + 1), e.storm ? VIOLET : a, 8, { flat: false, camera: this.camera }); this.kick = Math.max(this.kick, .7); break;
-      case 'lantern': this.sky.uniforms.uFlash.value = this.calm ? .5 : 1; this.kick = .8; this.wave(1, { long: 2.2, strong: 1.25 }); this.petals(run, this.low ? 24 : 70, 4); fx.ring(feet, a, 9); break;
-      case 'finish': this.sky.uniforms.uFlash.value = 1.2; this.kick = .6; this.wave(1, { long: 2.4, strong: 1.25 }); this.petals(run, this.low ? 24 : 70, 9); break;
+      case 'lantern': this.sky.glow(this.calm ? .3 : .5); this.kick = .8; this.bloom(1); this.petals(run, this.low ? 24 : 70, 4); fx.ring(feet, a, 9); break;
+      case 'finish': this.sky.glow(this.calm ? .3 : .55); this.kick = .6; this.bloom(1); this.petals(run, this.low ? 24 : 70, 9); break;
     }
   }
   dispose() { this.renderer.dispose(); }

@@ -20,7 +20,7 @@ export function endless(channels, rate, over = 1.2, trim = .06) {
 export class Air {
   constructor(audio) {
     this.audio = audio; this.rand = rng(41); this.round = new WeakMap(); this.at = -1; this.bed = this.wind = this.cloak = null; this.wide = false; this.next = 0; this.last = null;
-    this.shelf = new Shelf((n) => `./assets/air/${n}.mp3`, 16, (b) => { if (b.duration > 8) this.round.set(b, endless(Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)), b.sampleRate)); });
+    this.shelf = new Shelf((n) => `./assets/air/${n}.mp3`, 20, (b) => { if (b.duration > 8) this.round.set(b, endless(Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)), b.sampleRate)); });
   }
   need(world) { this.shelf.need(`${world}-bed`, 'fly-wind', 'fly-cloak', 'fly-open', 'fly-fold', ...LIFE[world].map(([n]) => `${world}-${n}`)); }
   /** Is somebody there who can answer? */
@@ -31,8 +31,9 @@ export class Air {
     const both = [[1, -.4, 0], [.87, .4, .5]].map(([slow, pan, from]) => { const s = c.createBufferSource(), p = c.createStereoPanner(); s.buffer = b; s.loop = true; s.loopEnd = end; s.playbackRate.value = slow; p.pan.value = pan; s.connect(p).connect(f); s.start(0, from * end); return [s, slow]; });
     return { last: {}, loud: AIR[name][2], g: g.gain, f: f.frequency, r: { setTargetAtTime(v, t, tc) { for (const [s, slow] of both) s.playbackRate.setTargetAtTime(v * slow, t, tc); } }, stop(t) { g.gain.setTargetAtTime(0, t, .8); for (const [s] of both) s.stop(t + 5); } };
   }
-  play(name, { v = 1, pan = 0, low = 40, rate = 1, out = this.audio.far } = {}) {
-    const a = this.audio, b = this.shelf.take(name); if (!b || !a.ready) return false; const c = a.ctx, t = a.now, [from, to, loud] = AIR[name], sec = (to - from) / rate, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate; f.type = 'highpass'; f.frequency.value = low; p.pan.value = pan;
+  /** after: so many seconds from now. */
+  play(name, { v = 1, pan = 0, low = 40, rate = 1, after = 0, out = this.audio.far } = {}) {
+    const a = this.audio, b = this.shelf.take(name); if (!b || !a.ready) return false; const c = a.ctx, t = a.now + after, [from, to, loud] = AIR[name], sec = (to - from) / rate, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate; f.type = 'highpass'; f.frequency.value = low; p.pan.value = pan;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * v, t + .012); g.gain.setValueAtTime(loud * v, t + Math.max(.02, sec - .15)); g.gain.linearRampToValueAtTime(0, t + sec); s.connect(f).connect(g).connect(p).connect(out); s.start(t, from); s.stop(t + sec + .02); return true;
   }
   /** Every frame. colour: how much of its colours the world has back. */
