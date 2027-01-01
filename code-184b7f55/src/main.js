@@ -54,9 +54,9 @@ class Game {
   // --- pages ---------------------------------------------------------------------
   /** A browser needs a fifth of a second to paint the score line for the first time. It does so as soon as the title is there, too faint to be seen, and not in your first step. */
   async rehearse() { const h = this.hud, e = h.root; if (this.state !== 'title') return; e.inert = true; e.style.opacity = .004; h.begin(this.run, { label: t('places.0') }); h.announce(t('places.0'), t('homeward')); await wait(200); if (this.state === 'title') h.off(); e.style.opacity = ''; e.inert = false; }
-  /** stages: these paths, or flights, are shown at once, and the title page stays behind them. */
-  async title(first = false, stages = null) {
-    this.trip = { t: 0, next: null, ready: false }; const token = ++this.token, c = this.challenge, id = c ? c.id % 6 : this.save.next(this.save.data.row).id, world = c && c.kind === 'w' ? null : id; this.party = null; this.leaveRun(); this.state = 'title'; this.audio.scene('title', id); if (stages) this.map(stages); else this.screens.title({ challenge: c });
+  /** page: what is shown at once upon it, when you have come to choose something else. */
+  async title(first = false, page = null) {
+    this.trip = { t: 0, next: null, ready: false }; const token = ++this.token, c = this.challenge, id = c ? c.id % 6 : this.save.next(this.save.data.row).id, world = c && c.kind === 'w' ? null : id; this.party = null; this.leaveRun(); this.state = 'title'; this.audio.scene('title', id); if (page) page(); else this.screens.title({ challenge: c });
     const course = world === null ? new Windway(c.id) : c?.kind === 'f' ? flight(id) : skyway(id, this.level); await this.stage(course, token, { seed: 11 + id, instant: first }); if (token !== this.token) return; this.view.heroGoal = 1; this.view.aside = 0; if (first) this.view.hero = 1; this.view.drain = 1;
   }
   /** Whoever looks at the title for a while sees one painted world after the other: all that the whale is about to take. The next painting is fetched while you look at this one. */
@@ -72,15 +72,16 @@ class Game {
   get done() { return this.did?.seconds >= LEAST ? this.did : null; }
   /** It belongs to the day of your traveler, also when you leave the ride before its end. When people take turns, the travelers belong to the seats, and nobody's day grows. */
   keep() { const d = this.did, who = d?.who; if (!who) return; d.who = null; if (this.done) this.save.move(who, d); }
-  /** The way out. On the endless way nobody loses what already burns: the ride ends here, with everything that has been lit. */
+  /** How many lanterns burn in the ride that you are in. Nobody loses them by leaving. */
+  get burning() { const r = this.run; return 'wr'.includes(this.kind) && ['run', 'pass'].includes(this.state) && r.phase !== 'over' ? r.lanterns : 0; }
+  /** The way out. On the endless way the ride ends here, with everything that has been lit. */
   quit() {
-    const r = this.run; if (!'wr'.includes(this.kind) || !r?.lanterns || r.phase === 'over' || !['run', 'pass'].includes(this.state)) return this.title();
+    if (!this.burning) return this.title(); const r = this.run;
     this.token++; this.paused = false; this.screens.clear(); this.audio.hold(false); r.close(false); for (const e of r.drain()) this.event(e);
   }
-  /** From the pause straight to the stages. On the endless way what already burns is kept here, too. */
-  stages() {
-    const w = this.kind === 'w', lit = w && this.run.lanterns; if (lit) this.quit(); this.title(false, w ? this.save.data.row : this.kind); if (lit) this.screens.toast(t('lamps.kept', { n: lamps(lit) }));
-  }
+  /** From the middle of a ride to where you choose something else. What already burns is kept here, too. */
+  elsewhere(page) { const lit = this.burning; if (lit) this.quit(); this.title(false, page); if (lit) this.screens.toast(t('lamps.kept', { n: lamps(lit) })); }
+  stages() { const row = this.kind === 'w' ? this.save.data.row : this.kind; this.elsewhere(() => this.map(row)); }
   /** Practise with the camera: from the title, or in the middle of a run. */
   cameraPage(from = this.state === 'run' ? 'pause' : ['count', 'mode', 'turn'].includes(this.screens.name) ? this.screens.name : 'title') { if (from === 'pause') { if (this.run.phase === 'over') return; this.halt(); } else if (!['title', 'pass'].includes(this.state)) return void this.title().then(() => this.cameraPage('title')); this.screens.camera(from); }
   /** All moves have been done once: from now on the practice page only looks whether you stand well. */
@@ -121,10 +122,12 @@ class Game {
   }
 
   // --- taking turns -----------------------------------------------------------------
-  /** How many are you? */
-  together() { this.token++; this.talk.hush(); this.party = null; this.state = 'title'; this.view.veilGoal = 0; this.view.gather(); this.screens.count(); this.talk.say('narrator/ask', { wait: 3, gap: .5 }); }
+  /** How many are you? From wherever you are. */
+  together() { const ask = () => { this.view.gather(); this.screens.count(); this.talk.say('narrator/ask', { wait: 3, gap: .5 }); }; if (['run', 'pass'].includes(this.state)) return this.elsewhere(ask); this.disband(); this.state = 'title'; ask(); }
+  /** Nobody waits for their turn any more, and nothing is set up for it. */
+  disband() { this.talk.hush(); if (!this.party) return; this.token++; this.party = null; this.view.veilGoal = 0; }
   /** So many of you: with one light for all, or against each other? */
-  crewOf(n) { this.crew = n; this.screens.mode(); this.talk.say('narrator/how', { wait: 3, gap: .5 }); }
+  crewOf(n) { this.disband(); this.crew = n; this.screens.mode(); this.talk.say('narrator/how', { wait: 3, gap: .5 }); }
   deal(n = this.crew) { this.crew = n; this.party = new Party(n); this.handover(); }
   /** One light for all of you. The first way is the one of the day, every other one is new. next: the same people once more, and somebody else begins. */
   share(next = false) { this.ways = (this.ways ?? -1) + 1; this.party = new Relay(this.crew, { first: next ? this.party.now : 0, seed: dailySeed(this.day) + this.ways * 7919 }); this.handover(); }
@@ -138,10 +141,10 @@ class Game {
   get shadows() { return this.party.rides.map((r) => Object.assign(new Ghost(r.path, playerName(r.who), r.score), { light: TEAM[r.who].light, deep: TEAM[r.who].cloak.cloth, traveler: TEAM[r.who].traveler })); }
   /** Whoever is next has chosen how they want to fly. */
   setOut(level) { this.choose(level); this.fly(); }
-  /** One turn: the same ride for everybody, and nobody is out. */
+  /** One turn: the same ride for everybody, until the beacon or until your petals are gone. */
   fly(repeat = false) {
     if (this.party.relay) return this.state === 'pass' ? this.take() : this.carry(repeat); const p = this.party, id = p.round % ROUND_COUNT, course = roundCourse(id); p.restart(); this.kind = 'p'; this.id = id; this.rival = null; this.daily = false; this.place = null; this.calledAt = 0;
-    return this.ride({ course, seed: 31 + id, world: course.world, run: { level: this.level, mercy: true, lessons: p.round < 3 ? { ...KNOWN } : null }, ghost: this.shadows, label: '', mine: TEAM[p.now].light, banner: [playerName(p.now), placeName(course.world)], repeat });
+    return this.ride({ course, seed: 31 + id, world: course.world, run: { level: this.level, beyond: true, lessons: p.round < 3 ? { ...KNOWN } : null }, ghost: this.shadows, label: '', mine: TEAM[p.now].light, banner: [playerName(p.now), placeName(course.world)], repeat });
   }
   /** The first one sets out with the light that all of you share. */
   carry(repeat) {
@@ -185,12 +188,13 @@ class Game {
   event(e) {
     const r = this.run, h = this.hud; this.view.event(e, r); this.audio.event(e, r); this.talk.event(e, r);
     switch (e.type) {
-      case 'draft': case 'caught': this.input.fingers.rise(); break; case 'leap': if (r.lesson === 'glide' && !r.leapHeld) this.input.fingers.rise(); break;       // the first lesson leaps for whoever waits at the edge; a thumb that rests on the glass already does what the hint asks for
-      case 'prompt': { if (r.course.endless && !this.green && !(HANG.includes(e.id) && r.lessons && !r.lessons.duck)) break; const words = STRINGS.prompt[e.id]; if (!Array.isArray(words) && !words.keys && !words[this.input.words]) break; const dir = r.course.winds.find((w) => w.b > r.s)?.dir || 1; this.prompt(e.id, { from: dir > 0 ? t('left') : t('right'), key: dir > 0 ? 'A' : 'D' }); this.promptUntil = r.time + ({ wind: 6.5, wind2: 6.5, flap: 6, dive: 6.5, lift: 6.5, pull: 6.5 }[e.id] || 4.2); break; }
+      case 'draft': case 'caught': this.input.fingers.rise(); break; case 'leap': if (r.lesson === 'glide' && !r.leapHeld) this.input.fingers.rise(); if (!r.course.obstacles.some((o) => o.loose && o.s > r.s && o.s < r.s + 60)) this.unprompt('loose'); break;       // the first lesson leaps for whoever waits at the edge; a thumb that rests on the glass already does what the hint asks for
+      case 'prompt': { if (r.course.endless && !this.green && !(HANG.includes(e.id) && r.lessons && !r.lessons.duck) && !(e.id === 'loose' && !this.save.data.seen.loose)) break; const words = STRINGS.prompt[e.id]; if (!Array.isArray(words) && !words.keys && !words[this.input.words]) break; const dir = r.course.winds.find((w) => w.b > r.s)?.dir || 1; this.prompt(e.id, { from: dir > 0 ? t('left') : t('right'), key: dir > 0 ? 'A' : 'D' }); this.promptUntil = r.time + ({ wind: 6.5, wind2: 6.5, flap: 6, dive: 6.5, lift: 6.5, pull: 6.5 }[e.id] || 4.2); break; }
       case 'perfect': h.pop(t('pop.perfect'), e.points); break; case 'close': h.pop(t('pop.close'), e.points); break; case 'gate': h.pop(t('pop.gate'), e.points); break; case 'save': h.pop(t('pop.save'), e.points); break;
       case 'ring': h.pop(e.row > 1 ? t('pop.rings', { n: e.row }) : t('pop.ring'), e.points, e.row > 4 ? 'big' : ''); this.buzz(14); break; case 'swoop': h.pop(t('pop.swoop'), e.points); break;
       case 'duck': if (this.body) this.did.squats++; break;       // what you have really done, for the page at the end
-      case 'under': if (r.time - this.under > .8) h.pop(t('pop.under'), e.points); this.under = r.time; if (!r.lessons) this.unprompt(); this.buzz(10); break;       // several of them close behind each other are one
+      case 'under': if (r.time - this.under > .8) h.pop(t('pop.under'), e.points); this.under = r.time; if (e.loose) this.save.data.seen.loose = true; if (!r.lessons && this.prompted !== 'loose') this.unprompt(); this.buzz(10); break;       // several of them close behind each other are one
+      case 'hurdle': h.pop(t('pop.hurdle'), e.points); if (!r.lessons && this.prompted !== 'loose') this.unprompt(); break; case 'sink': this.prompt('loose'); this.promptUntil = r.time + 7; break;       // why you have fallen
       case 'surge': h.pop(t('pop.surge'), e.points + e.ride, 'big'); this.buzz(20); break; case 'feather': h.pop(t('pop.feather'), e.points, 'big'); this.buzz(30); break; case 'petal': h.pop(t('pop.petal')); break; case 'chip': h.pop(t('pop.chip'), 0, 'big'); break; case 'mult': if (e.value >= 3) h.pop(t('pop.mult', { n: e.value }), 0, 'flow'); break;
       case 'bump': this.hitch = this.calm ? 0 : .06; h.knock(); this.buzz(60); break; case 'land': this.input.fingers.landed(); if (!e.perfect && e.speed > 5) this.buzz(12); break; case 'fall': { this.buzz([30, 40, 80]); const why = !this.input.watched || !r.petals ? null : r.furled ? 'fold' : r.level === 'gentle' && !this.told ? 'beat' : null; if (!why) break; if (why === 'beat') this.told = true; else this.reminded = Math.min(this.reminded, 2); this.prompt(why); this.promptUntil = r.time + 7; break; }       // the one thing that open arms do, or no longer do
       case 'bloom': h.wave(); if (e.wave === 1 && this.talk.ride?.learning && this.kind !== 'p') h.pop(t('pop.bloom'), 0, 'big'); break;

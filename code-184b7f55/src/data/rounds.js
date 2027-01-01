@@ -17,7 +17,7 @@ const ROUNDS = [
     .soar(70, { to: 0, sway: 1, until: .85, rings: [.35] }).shore(16).end(20)),
   // 3. Gates on the path, broken ones to duck under, gates in the clouds.
   round({ seed: 227, speed: 10.2, width: 3.6, world: 2 }, (c) => c
-    .prompt('gate').gate(.8).gate(-.8).rest(3).gap(4.6, { dx: -.8 }).prompt('duck', -7).line(3).dance('djd')
+    .prompt('gate').gate(.8).gate(-.8).rest(3).gap(4.6, { dx: -.8 }).prompt('duck', -7).line(3).dance('djl')
     .sky().thermal({ top: 12 }).prompt('arch', 4).soar(68, { sway: 1.6, arches: [.4, .9] }).soar(46, { to: 1.6, fold: [[8, 17]], rings: [.9] })
     .thermal({ top: 12 }).soar(78, { to: -1, sway: 2, arches: [.25, .82], rings: [.54], birds: [[.68, 1]], feather: [.4, 1.7, .5] })
     .mark('whale').thermal({ top: 11 }).soar(56, { to: 1, fold: [[8, 18]], arches: [.88] }).soar(70, { to: 0, until: .85, arches: [.45] }).shore(16).end(20)),
@@ -35,7 +35,7 @@ const ROUNDS = [
     .mark('whale').soar(46, { to: .8, wind: [-1, 7], rings: [.6] }).soar(70, { to: 0, until: .85, rings: [.4] }).shore(16).end(20)),
   // 6. Light as a feather among the stars: long leaps and a chain of rings.
   round({ seed: 239, speed: 10.8, width: 3.5, world: 5, gravity: .62 }, (c) => c
-    .prompt('moon').line(10).gap(8).rest(12.6).glide(14, { land: 17.6 }).prompt('stay', -9).under(1, 24, { row: 3, close: 3.8 }).line(4).dance('jdj', { gap: 7.4, dx: .8 })
+    .prompt('moon').line(10).gap(8).rest(12.6).glide(14, { land: 17.6 }).prompt('stay', -9).under(1, 24, { row: 3, close: 3.8 }).line(4).dance('jtj', { gap: 7.4, past: 8.6, stones: 1.5, dx: .8, warn: true })
     .sky({ soft: .5 }).thermal({ top: 12 }).soar(92, { sway: 2.6, waves: 1.5, rings: [.17, .5, .83], birds: [[.34, -1]] }).soar(56, { to: 1.6, beat: [12, 30], rings: [.42, .92], feather: [.7, -1.6, .6] })
     .soar(96, { to: 0, sway: 2.4, waves: 1.5, rings: [.17, .5, .83] }).mark('whale').thermal({ top: 12 }).soar(60, { fold: [[10, 24]], rings: [.6] }).soar(80, { to: 0, until: .85, rings: [.4] }).shore(18).end(20)),
 ];

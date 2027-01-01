@@ -13,6 +13,8 @@ const LAST = { s: 1, j: .75, J: .75, g: .9, G: .9, w: 2.4, v: 3.6, n: 2.4, m: 2.
 export function wild(leg, lit = leg, storm = false) {
   const far = leg + (lit - leg) * .3, n = far + (storm ? 1.8 : 0), v = far + (storm ? 1.2 : 0); return { speed: v < 8 ? 10 + 2.1 * v : Math.min(30, 26.8 + .3 * (v - 8)), width: Math.max(1.4, 3.6 - .3 * n), brim: n < 2 ? 1.5 - .35 * n : Math.max(.4, .8 - .08 * (n - 2)), heat: clamp(.1 + .24 * n), gusts: clamp((n - 1) / 5), slack: Math.max(.8, 1.4 - .12 * n) };
 }
+/** And which laws the endless way follows: the same seed makes another way under other laws. */
+export const WAY = 7;
 export class Windway extends Course {
   /** crew: two to four people who carry the light in turns. They set out from a lantern that burns already, so that everybody has a whole leg: sky, rings, path and lantern. */
   constructor(seed, { crew = 1 } = {}) {
@@ -47,11 +49,13 @@ export class Windway extends Course {
     const smoky = this.storm ? [1, words.length - 1] : this.leg > 1 && r() < .6 ? [r() < .5 ? words.length - 1 : 1] : []; let hint = this.leg > 0;
     for (const [i, w] of words.entries()) { if (i) { if (r() < .3) this.feather(2, this.turn() * (this.w / 2 - .3)); this.line((smoky.includes(i) ? .3 : 1.1 - .4 * this.heat) * pace); } this.say(w, theme, { hidden: smoky.includes(i), peak: i === words.length - 1, hint }); if (low(w.word)) hint = false; }
   }
+  /** What hangs there: a wall, or a bar so low that you may leap over it as well. Before a gap it is mostly such a bar with loose stones behind it, so that there is no other way than duck and leap. The first thing of all is a wall, and so is whatever smoke has hidden, for nobody could tell them apart there. */
+  knee(next, hidden) { const first = !this.hung; this.hung = true; return first || hidden ? 'wall' : 'jgJG'.includes(next || '-') ? this.draw('edge', ['loose', 'wall', 'loose']) : this.draw('knee', ['wall', 'low', 'wall']); }
   /** One word becomes ground and things. */
   say({ word, moves }, theme, { hidden, peak, hint }) {
     const h = this.heat, e = this.gusts, r = this.random, wind = 5 + h * 2.8 + e * .8 + (this.storm ? .5 : 0) + r() * .6, as = theme.as || ASIDE[this.world], gale = this.turn(), prize = peak && r() < .5 ? [...word].findLastIndex((m) => 'jgJG'.includes(m)) : -1; const side = this.turn(); let zig = this.turn(), blow = gale;       // the wind keeps its side for a whole word; only a gust that turns leaves it on the other one
     const more = {
-      x: () => ({ as, r: 1.25 - .2 * h }), s: () => ({ row: 3 + Math.round(h * 2) }), w: () => ({ last: 2.2 + r() * .6, dir: blow, power: wind }), v: () => ({ last: 3.6, dir: blow, power: wind }), n: () => ({ last: 1 + h * .4, w: 2.2 - h * .3 - e * .2 }), y: () => ({ last: 1.3, w: 3.3 - h * .5 }), u: () => ({ top: 4.2 + h * 1.4 }),
+      x: () => ({ as, r: 1.25 - .2 * h }), s: () => ({ row: 3 + Math.round(h * 2) }), d: (i) => ({ kind: this.knee(moves[i + 1]?.[0], hidden && !i) }), w: () => ({ last: 2.2 + r() * .6, dir: blow, power: wind }), v: () => ({ last: 3.6, dir: blow, power: wind }), n: () => ({ last: 1 + h * .4, w: 2.2 - h * .3 - e * .2 }), y: () => ({ last: 1.3, w: 3.3 - h * .5 }), u: () => ({ top: 4.2 + h * 1.4 }),
       m: () => ({ last: 2.3, ...(r() < .5 ? { sway: .5 + h * .2 + e * .1 } : { tilt: .16 + h * .06 + e * .04 }) }),
       j: (i) => ({ dx: (zig = -zig) * (.4 + .6 * h), plume: i === prize }), g: (i) => ({ dx: (zig = -zig) * (.5 + .5 * h), wide: .76 + .08 * h, plume: i === prize }),
     }, gust = moves.map(([m]) => m === 'J' || m === 'G' || (this.storm && 'jg'.includes(m) && r() < .3 + .3 * e));
@@ -61,7 +65,7 @@ export class Windway extends Course {
       if ('xo'.includes(l)) { if (eased) shut = blow; else if (blown) shut = -blow; extra.shut = shut; shut = -shut; } else if (extra.dx) { if ('xo'.includes(last)) extra.dx = (zig = shut) * .6 * Math.abs(extra.dx); else if (eased) extra.dx = (zig = -blow) * .5 * Math.abs(extra.dx); else if (blown) extra.dx = 0; }
       const now = [l, t, gust[i] ? { ...extra, dx: 0, gust: [blow, wind - .6] } : extra]; if (l === 'v') blow = -blow; return now; });
     if (hidden) { if (!this.smoked) { this.smoked = true; this.prompt('smoke', -2); } this.smoke({ side: 'side', air: 'leap', knee: 'duck' }[LIMB[word[0]]] || 'side', moves[0][1] * this.speed * FULL); }
-    this.words.push({ word, theme: this.theme, leg: this.leg, storm: this.storm, hidden, a: this.s, b: 0 }); this.phrase(list, { side, tail: .45, hint }); this.words.at(-1).b = this.s;
+    this.words.push({ word, theme: this.theme, leg: this.leg, storm: this.storm, hidden, a: this.s, b: 0 }); const warn = !this.warned && list.some((m) => m[2].kind === 'loose'); this.warned ||= warn; this.phrase(list, { side, tail: .45, hint, warn }); this.words.at(-1).b = this.s;
   }
   /** You have flown through one of the two rings. */
   choose(storm) { const f = this.fork; if (!f) return; this.fork = null; f.taken = storm; this.theme = f.themes[storm ? 1 : 0]; this.leg++; this.lay(storm); }

@@ -17,9 +17,16 @@ export const SKY = Object.freeze({
 export const FORK = Object.freeze({ out: 2.95, r: 2.6 });
 export const MOTE_GAP = 1.7, SKY_GAP = 2.3;
 export const CHEST = .95;                // light hangs at chest height
-/** What hangs across the way: how high its lower and its upper edge are. And how tall a traveler is, standing and crouching. No leap leads over it, except where everything is light. */
-export const LINTEL = Object.freeze({ y: 1.25, top: 1.85, tall: 1.72, tucked: 1.02, light: .42 });
+/**
+ * What hangs across the way, and how high its lower edge is (y). Whoever crouches always gets through. There are three kinds of it:
+ * wall: it reaches far up, and no leap leads over it, not even where everything is light.
+ * low: a thin bar. Duck, or leap over it in the right moment (low: how high its upper edge is).
+ * loose: the same bar, but behind it the stones are loose up to the next edge. They carry whoever runs across them, and nobody who comes down on them from above: so it is duck, then leap.
+ * tall, tucked: how tall a traveler is, standing and crouching. light: how low the light hangs there.
+ */
+export const LINTEL = Object.freeze({ y: 1.25, low: 1.36, tall: 1.72, tucked: 1.02, light: .42 });
 export const hangs = (o) => o.type === 'lintel';
+const WARN = 2.7, HUNG = { wall: {}, low: { low: true }, loose: { low: true, loose: true } }, FIRM = .5;       // seconds before loose stones in which it is said what they are; what a thing is told about its kind; metres of firm ground behind the bar
 /** Seconds a body needs, however fast the wind blows: from something above you to the next edge (stand up, open your arms), from the ground under your feet to the next thing above you (arms in, bend your knees), and from one of them to the next. */
 export const KNEES = Object.freeze({ up: 1.12, down: 1.4, again: 1.6 });
 /** Smoke across the way: how deep a bank of it is, and how many metres before you the light in your hand has pushed it open. */
@@ -97,6 +104,8 @@ export class Course {
   tilt(amp = 0, freq = 1, phase = 0) { this.extra = amp ? { tilt: { amp, freq, phase } } : {}; return this; }
   prompt(id, ahead = 0) { this.prompts.push({ s: this.s + ahead, id }); return this; }
   mark(id, ahead = 0) { this.marks.push({ s: this.s + ahead, id }); return this; }
+  /** Loose stones, see LINTEL. They begin right behind a low bar and end at an edge. */
+  loosen(len) { this.run(FIRM); const was = this.extra; this.extra = { loose: true }; this.run(len - FIRM); this.extra = was; return this; }
 
   // --- light ----------------------------------------------------------------
   mote(s, x, y = CHEST) { this.motes.push({ s, x, y }); return this; }
@@ -233,40 +242,41 @@ export class Course {
   }
   /**
    * Something hangs across the whole way, so low that you have to crouch. The light goes down before it, and so do you.
-   * row: so many of them close behind each other, `close` metres apart: you stay down until you are through. Each of them knows the how-manieth it is and how far away the next one is. lead, tail: metres of path before the first and behind the last.
+   * row: so many of them close behind each other, `close` metres apart: you stay down until you are through. Each of them knows the how-manieth it is and how far away the next one is. lead, tail: metres of path before the first and behind the last. kind: wall, low or loose, see LINTEL.
    */
-  under(count = 3, spacing = 15, { row = 1, close = 3.2, sway = 0, lead = (spacing - (row - 1) * close) / 2, tail = lead } = {}) {
+  under(count = 3, spacing = 15, { row = 1, close = 3.2, sway = 0, kind = 'wall', lead = (spacing - (row - 1) * close) / 2, tail = lead } = {}) {
     const long = (row - 1) * close, len = lead + (count - 1) * spacing + long + tail, at = (i) => lead + i * spacing, dip = (d) => { let k = 0; for (let i = 0; i < count; i++) k = Math.max(k, clamp(1.9 - Math.max(at(i) - d, d - at(i) - long) / 1.6)); return k; };
-    for (let i = 0; i < count; i++) for (let j = 0; j < row; j++) this.block(at(i) + j * close, 0, 'lintel', row > 1 ? { nth: j, next: j < row - 1 ? close : 0 } : {});
+    for (let i = 0; i < count; i++) for (let j = 0; j < row; j++) this.block(at(i) + j * close, 0, 'lintel', { ...HUNG[kind], ...(row > 1 ? { nth: j, next: j < row - 1 ? close : 0 } : {}) });
     this.trail(len, (t) => sway * besidePost((t * len - lead - long / 2) / spacing + 1) * (1 - dip(t * len)), (t) => CHEST + (LINTEL.light - CHEST) * dip(t * len));
-    return this.run(len);
+    return kind === 'loose' ? this.run(len - tail).loosen(tail) : this.run(len);
   }
   /**
-   * Knees and wings in turns, at the pace of a body. One letter for each move: d down under something, s down and stay for a whole row, j up and leap, g up and a long flight. 'ddjd' is two of them one after the other, a leap, and down once more.
-   * gap, far: how wide a leap and a flight are; dx: how far the next island lies to the side, in turns; row, close: what a whole row is made of; lead: seconds before the first of them; land: metres behind the last leap; hint: say what to do.
+   * Knees and wings in turns, at the pace of a body. One letter for each move: d down under a wall, l under a low bar or over it, t under a low bar with loose stones behind it, and then there has to be an edge, s down and stay for a whole row, j up and leap, g up and a long flight. 'ddjd' is two of them one after the other, a leap, and down once more.
+   * gap, far: how wide a leap and a flight are, past: and how wide a leap from loose stones; stones: seconds of loose stones before it, and where everything is light it takes more of them, or a leap leads over bar, stones and gap at once; dx: how far the next island lies to the side, in turns; row, close: what a whole row is made of; lead: seconds before the first of them; land: metres behind the last leap; hint: say what to do; warn: say it before the first loose stones.
    */
-  dance(moves, { gap = 4.6, far = 9, dx = 0, land = 10, row = 3, close = .34 * this.speed, lead = KNEES.up, down = KNEES.down, hint = false, ...more } = {}) {
-    const v = this.speed, parts = moves.match(/d+|./g), low = (part) => !!part && 'ds'.includes(part[0]); parts.forEach((part, i) => {
-      if (!low(part)) { const len = part === 'j' ? gap : far; this[part === 'j' ? 'gap' : 'glide'](len, { dx, land: low(parts[i + 1]) ? Math.max(0, airtime(part, this.gravity) * v * (1 + MOVE.flowSpeed) - len) : land }); dx = -dx; return; }
+  dance(moves, { gap = 4.6, far = 9, past = gap, stones = KNEES.up, dx = 0, land = 10, row = 3, close = .34 * this.speed, lead = KNEES.up, down = KNEES.down, hint = false, warn = false, ...more } = {}) {
+    const v = this.speed, parts = moves.match(/d+|./g), low = (part) => !!part && 'dlts'.includes(part[0]); parts.forEach((part, i) => {
+      if (!low(part)) { const len = part === 'g' ? far : parts[i - 1] === 't' ? past : gap; this[part === 'j' ? 'gap' : 'glide'](len, { dx, land: low(parts[i + 1]) ? Math.max(0, airtime(part, this.gravity) * v * (1 + MOVE.flowSpeed) - len) : land }); dx = -dx; return; }
       const from = (i ? down : lead) * v; if (hint) { this.prompt(part[0] === 's' ? 'stay' : 'duck', from - (i ? 1.5 : 2.5) * v); hint = false; }
-      this.under(part[0] === 's' ? 1 : part.length, KNEES.again * v, { ...more, row: part[0] === 's' ? row : 1, close, lead: from, tail: KNEES.up * v });
+      if (warn && part[0] === 't') { this.prompt('loose', from - WARN * v); warn = false; }
+      this.under(part[0] === 's' ? 1 : part.length, KNEES.again * v, { ...more, kind: { l: 'low', t: 'loose' }[part[0]] || 'wall', row: part[0] === 's' ? row : 1, close, lead: from, tail: (part[0] === 't' ? stones : KNEES.up) * v });
     }); return this;
   }
   /**
    * What a body does, one move after the other; ground, things and light follow from it. moves: [move, seconds since the last one was over, more], at full pace, and core/moves.js knows how many seconds a body needs.
    * x: step aside (as: pillar, branch or bird; r: how far out it stands), o: through an arch, d: duck, s: stay down for a row of so many, j: leap, g: long flight (wide: how far, in seconds; dx: how far the next ground lies to the side; gust: [direction, power] of wind that blows across it; plume: a golden feather over it).
    * What lasts (last: seconds) is a move too: w and v, wind from one side or from both in turns (dir, power), n, a narrow bridge (w: how wide), m, ground that sways or tilts (sway, tilt), y, two lanes, u, rising air (top).
-   * side: where the first thing stands, then in turns. hint: say what to do before the first thing to duck under. tail: seconds behind the last move.
+   * side: where the first thing stands, then in turns. kind: what hangs there, see LINTEL; loose stones need an edge as the next move. hint: say what to do before the first thing to duck under, warn: and before the first loose stones. tail: seconds behind the last move.
    */
-  phrase(moves, { side = 1, tail = .5, hint = false } = {}) {
-    const v = this.speed, pace = v * (1 + MOVE.flowSpeed), half = this.w / 2; let keys = [], low = [], from = this.s, x0 = this.x; const at = (x) => keys.push([this.s, x]), start = (s) => { from = s; x0 = this.x; keys = [[this.s, 0]]; low = []; };
+  phrase(moves, { side = 1, tail = .5, hint = false, warn = false } = {}) {
+    const v = this.speed, pace = v * (1 + MOVE.flowSpeed), half = this.w / 2; let keys = [], low = [], from = this.s, x0 = this.x, loose = false; const at = (x) => keys.push([this.s, x]), start = (s) => { from = s; x0 = this.x; keys = [[this.s, 0]]; low = []; };
     const hang = (to) => { const n = Math.max(0, Math.round((to - from) / MOTE_GAP)); for (let i = 0; i < n; i++) { const s = from + (i + .5) / n * (to - from); let k = keys.findIndex((q) => q[0] > s), x = keys.at(-1)[1], dip = 0; if (k > 0) { const [a, p] = keys[k - 1], [b, q] = keys[k], t = (s - a) / (b - a); x = p + (q - p) * t * t * (3 - 2 * t); } else if (!k) x = keys[0][1]; for (const [a, b] of low) dip = Math.max(dip, clamp(1.9 - Math.max(a - s, s - b) / 1.6)); this.mote(s, x0 + x, CHEST + (LINTEL.light - CHEST) * dip); } };
-    start(this.s); for (const [move, wait, { as = 'pillar', row = 3, close = .34 * v, wide = null, dx = 0, r = 1, gust = null, plume = false, shut = 0, ...more } = {}] of moves) {
-      this.run(wait * pace); if (shut) side = shut;       // shut: the side that is closed here; without it they take turns
+    start(this.s); for (const [move, wait, { as = 'pillar', row = 3, close = .34 * v, wide = null, dx = 0, r = 1, gust = null, plume = false, shut = 0, kind = 'wall', ...more } = {}] of moves) {
+      this[loose ? 'loosen' : 'run'](wait * pace); loose = kind === 'loose'; if (shut) side = shut;       // shut: the side that is closed here; without it they take turns
       if (move === 'x') { const rim = half + this.bank, out = as === 'branch' ? 0 : rim * .46 * r; this.block(0, as === 'pillar' ? side * out : 0, as, as === 'branch' ? { side, w: 2 * rim } : as === 'bird' ? { end: side * out } : {}); at(-side * (rim - out + (as === 'branch' ? 0 : .6)) / 2); side = -side; }       // the light leads through the middle of what is left free
       else if (move === 'o') { this.gates.push({ id: ++this.ids, s: this.s, x: this.x - side * half * .42 }); at(-side * half * .42); side = -side; }
       else if (move === 'd' || move === 's') {
-        const n = move === 's' ? row : 1, a = this.s; if (hint) { this.prompt(move === 's' ? 'stay' : 'duck', -2.5 * v); hint = false; } at(0); for (let j = 0; j < n; j++) this.block(j * close, 0, 'lintel', n > 1 ? { nth: j, next: j < n - 1 ? close : 0 } : {}); this.run((n - 1) * close); if (n > 1) at(0); low.push([a, this.s]);
+        const n = move === 's' ? row : 1, a = this.s; if (hint) { this.prompt(move === 's' ? 'stay' : 'duck', -2.5 * v); hint = false; } if (loose && warn) { this.prompt('loose', -WARN * v); warn = false; } at(0); for (let j = 0; j < n; j++) this.block(j * close, 0, 'lintel', { ...HUNG[kind], ...(n > 1 ? { nth: j, next: j < n - 1 ? close : 0 } : {}) }); this.run((n - 1) * close); if (n > 1) at(0); low.push([a, this.s]);
       } else if (move === 'j' || move === 'g') {
         const len = (wide ?? (move === 'j' ? .46 : .84)) * v, land = Math.max(0, airtime(move, this.gravity) * pace - len), height = move === 'j' ? leapHeight : (t, g) => glideHeight(t, g, MOVE.glideFall * Math.sqrt(this.gravity)); at(0); hang(this.s - .7); this.arc(len, dx, height); if (plume) this.feather(len * .5, dx / 2 + side * .5, move === 'j' ? 2.5 : 2.2); if (gust) { this.gale(len + land + .9 * pace, ...gust); const z = this.winds.at(-1); z.a -= .7 * pace; z.b -= .7 * pace; }
         this.open = null; this.s += len; this.x += dx; this.run(land); start(this.s - land + 1.1);

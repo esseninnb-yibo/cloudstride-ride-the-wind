@@ -119,6 +119,7 @@ export const GUIDE = {
   lift: ['Lean into the wind, and it lifts you.', '迎着风倾斜，风会把你托高。'], windway: ['Nobody has flown this wind before.', '今天的风，还没有人飞过。'], smoke: ['Smoke ahead. Follow the light.', '前面有烟雾。跟着光走。'],
   fold: { body: ['Arms down when you land... and open them again at the edge.', '落地就放下双臂……到边缘再张开。'], hand: ['Close your hand when you land... and open it again at the edge.', '落地就握拳……到边缘再张开。'] },
   duck: { any: ['Down low, and slip under it!', '压低身子，从下面钻过去！'], body: ['Squat down, and slip under it!', '蹲下去，从下面钻过去！'], hand: ['Dip your hand, and slip under it!', '手往下沉，从下面钻过去！'] },
+  loose: ['The path is loose ahead. Duck under... then leap!', '前面的路松了。先蹲过去……再起跳！'],
   // in front of the camera
   come: { body: ['Stand right in front of the camera.', '站到摄像头正前方。'], hand: ['Hold one hand up to the camera.', '把一只手举到摄像头前。'] }, near: ['Take two steps back.', '往后退两步。'], still: { body: ['Now stand still for a moment. Arms down.', '站好，先别动。双臂放下。'], hand: ['Now make a loose fist, and hold still.', '轻轻握拳，停住。'] },
   left: { body: ['Lean to your left.', '身体向左倾。'], hand: ['Tilt your hand to the left.', '手向左斜。'] }, right: { body: ['And to your right.', '再向右倾。'], hand: ['And to the right.', '再向右斜。'] }, down: { body: ['Now squat down once... and stand up again.', '现在蹲下去一次……再站起来。'], hand: ['Now dip your hand once... and bring it back up.', '现在手往下沉一下……再抬起来。'] }, open: { body: ['Now open your arms, wide.', '现在张开双臂，张大一点。'], hand: ['Now open your hand, wide.', '现在把手张开，张大一点。'] },

@@ -1,4 +1,5 @@
-import { SKYWAY_COUNT } from '../data/worlds.js';
+import { LAID, SKYWAY_COUNT } from '../data/worlds.js';
+import { WAY } from '../data/windway.js';
 import { FLIGHT_COUNT } from '../data/flights.js';
 import { CLOAKS } from '../data/cloaks.js';
 import { clamp } from '../core/math.js';
@@ -11,12 +12,11 @@ const num = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d), pick 
 export const STAGES = Object.freeze(Array.from({ length: SKYWAY_COUNT }, (_, id) => [{ kind: 's', id }, { kind: 'f', id }]).flat());
 /** With so many lanterns lit, one after the other, another whale of the lost family finds its way home. */
 export const HOMING = Object.freeze([5, 15, 30, 50, 80]);
-const WAY = 6;       // which laws the endless way follows; a best of today from other laws means nothing any more
-const LAID = 2;       // which laying of the paths a shadow flew on. On another one it would run where there is no ground; stars and points stay
+// A best of today from other laws of the endless way means nothing any more, and a shadow from another laying of a path is gone; stars and points stay.
 const LEVEL = Object.keys(LEVELS), TRAVELERS = ['aerin', 'lyra', 'faye'], each = (f) => Object.fromEntries(TRAVELERS.map((id) => [id, f(id)]));
 /** The best on the endless way: ever, and today. Each level has its own. */
 const record = (w, today) => ({ score: num(w.score, 0, 1e8, 0) | 0, distance: num(w.distance, 0, 1e6, 0) | 0, most: num(w.most, 0, 1e4, 0) | 0, day: text(today.day, 10), dayLit: num(today.dayLit, 0, 1e4, 0) | 0, dayScore: num(today.dayScore, 0, 1e8, 0) | 0, dayDistance: num(today.dayDistance, 0, 1e6, 0) | 0, dayGhost: text(today.dayGhost, 9000) });
-const stages = (list, n, laid) => Array.from({ length: n }, (_, i) => { const a = list?.[i] || {}; return { ...(laid && { laid }), stars: num(a.stars, 0, 3, 0) | 0, score: num(a.score, 0, 1e7, 0) | 0, share: num(a.share, 0, 1, 0), feathers: Array.isArray(a.feathers) ? [...new Set(a.feathers.filter((f) => Number.isInteger(f) && f >= 0 && f < 9))] : [], ghost: !laid || !i || a.laid === laid ? text(a.ghost, 6000) : '', pose: isPose(a.pose) ? a.pose : '' }; });
+const stages = (list, n, laid) => Array.from({ length: n }, (_, i) => { const a = list?.[i] || {}; return { ...(laid && { laid: laid[i] }), stars: num(a.stars, 0, 3, 0) | 0, score: num(a.score, 0, 1e7, 0) | 0, share: num(a.share, 0, 1, 0), feathers: Array.isArray(a.feathers) ? [...new Set(a.feathers.filter((f) => Number.isInteger(f) && f >= 0 && f < 9))] : [], ghost: !laid || !i || a.laid === laid[i] ? text(a.ghost, 6000) : '', pose: isPose(a.pose) ? a.pose : '' }; });
 export function clean(raw) {
   const r = raw && typeof raw === 'object' ? raw : {}, s = r.settings || {}, w = r.windway || {}, relay = r.relay || {}, seen = r.seen || {};
   return {
@@ -28,7 +28,7 @@ export function clean(raw) {
     traveler: pick(r.traveler, TRAVELERS, 'aerin'), cloak: num(r.cloak, 0, CLOAKS.length - 1, 0) | 0, name: text(r.name, 16),
     moved: { day: text(r.moved?.day, 10), ...each((id) => { const m = r.moved?.[id] || {}; return { seconds: num(m.seconds, 0, 86400, 0), arms: num(m.arms, 0, 1e5, 0) | 0, squats: num(m.squats, 0, 1e5, 0) | 0 }; }) },       // what has been done on that day with the body, for each traveler
     weight: each((id) => pick(r.weight?.[id], WEIGHTS, 0)),       // kilograms, for whoever wants to read about kilocalories; 0: nobody has said
-    seen: { prologue: !!seen.prologue, lessons: !!seen.lessons, duck: !!seen.duck, finale: !!seen.finale, body: !!seen.body, hand: !!seen.hand },       // body, hand: has practised in front of the camera
+    seen: { prologue: !!seen.prologue, lessons: !!seen.lessons, duck: !!seen.duck, loose: !!seen.loose, finale: !!seen.finale, body: !!seen.body, hand: !!seen.hand },       // loose: has ducked under a bar with loose stones behind it; body, hand: has practised in front of the camera
     settings: { music: num(s.music, 0, 1, .8), sound: num(s.sound, 0, 1, .9), voice: num(s.voice, 0, 1, .9), level: pick(s.level, LEVEL, s.gentle ? 'gentle' : 'standard'), calm: typeof s.calm === 'boolean' ? s.calm : null, quality: pick(s.quality, ['auto', 'high', 'low'], 'auto'), lang: pick(s.lang, ['en', 'zh'], null), tilt: !!s.tilt, eyes: pick(s.eyes, ['body', 'hand'], 'body'), lens: typeof s.lens === 'string' ? s.lens.slice(0, 200) : '' },
   };
 }
