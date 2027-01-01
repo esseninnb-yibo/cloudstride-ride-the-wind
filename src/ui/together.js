@@ -9,7 +9,7 @@ import { fit } from '../camera/fit.js';
 import { constellation } from './stars.js';
 import { about, beads, countUp, dayOf, eased, lamps, moves, num, pieces, placeName, playerName, spell } from './names.js';
 const ROOM = 6;       // so many lanterns fit beside a name
-import { lead, page, wayOf, whole, word } from './far.js';
+import { lead, other, out, page, small, wayOf, whole, word } from './far.js';
 
 /**
  * Two to four people take turns: how many are you, one light for all or against each other, whose turn is it, and how did it end. There is one version of these pages for everybody, large enough to be
@@ -26,7 +26,7 @@ const called = (ride, did) => h('span', {}, playerName(ride.who), eased(ride), d
 /** One player on the board. fresh: the score counts up, at seconds after the page came. */
 const line = (ride, { wins = 0, fresh = false, at = 0, did = null } = {}) => { const score = h('strong', {}, fresh ? '0' : num(ride.score)); if (fresh) countUp(score, ride.score, at * 1000); return h('li' + (ride.place === 1 ? '.best' : ''), { style: { animationDelay: at + 's' } }, h('b', {}, ride.place), token(ride), called(ride, did), score, wins ? h('em', { 'aria-label': t('party.won') }, icon('star'), '×' + wins) : null); };
 /** For whoever stands at the computer: the camera on or off, the way out, the whole screen. */
-const corner = (S, here) => { const c = S.game.camera; return [c.on ? word(S, t('camera.stop'), () => { c.stop(); S[here](true); }) : c.exists && !['rank', 'relay'].includes(here) ? word(S, t('camera.menu'), () => S.game.cameraPage(here), 'body') : null, here === 'count' ? null : word(S, t('leave'), () => S.game.quit()), whole(S)]; };
+const corner = (S, here) => { const c = S.game.camera, { label, go, ic } = out(S); return [c.on ? word(S, t('camera.stop'), () => { c.stop(); S[here](true); }) : c.exists && !['rank', 'relay'].includes(here) ? word(S, t('camera.menu'), () => S.game.cameraPage(here), 'body') : null, here === 'count' ? null : ['rank', 'relay'].includes(here) ? small(S, ic, label, go) : word(S, label, go, ic), whole(S)]; };       // at the end the row says it in words
 
 export function countPage(S) {
   const g = S.game, sizes = Array.from({ length: MOST - LEAST + 1 }, (_, i) => LEAST + i), team = h('div.team', { 'aria-hidden': 'true' }, TEAM.map((_, i) => pill(i))), show = (n) => [...team.children].forEach((e, i) => e.classList.toggle('there', i < n));
@@ -41,20 +41,22 @@ export function modePage(S) {
 /** The lanterns that a crew has lit so far, each in the colour of whoever brought the light to it. */
 const string = (p) => beads(p.legs.flatMap((l) => Array(l.lanterns).fill({ tone: TEAM[l.who].sign, storm: l.lanterns > 1 })));
 export function turnPage(S, ready) {
-  const g = S.game, p = g.party, c = g.camera, last = p.rides.at(-1), one = p.relay, say = one ? [t('relay.gently'), t('relay.take')] : [t('party.gently'), t('party.fly')], row = lead(S, ['gentle', 'standard'].map((level, i) => ({ label: say[i], off: true, go: () => g.setOut(level) })), g.level === 'gentle' ? 0 : 1, null, { eager: true });       // how you flew the last time is lit
-  page(S, 'turn', 'hall', corner(S, 'turn'), h('div.show.turns', {}, h('small.label', {}, one ? t('relay.menu') : `${t('party.round', { n: p.round + 1 })} · ${placeName(roundCourse(p.round).world)}`), h('h2.call', {}, pill(p.now), ' ', t(last ? 'party.turn' : 'party.first')), one ? (p.lanterns ? h('div.lit', {}, string(p), h('p.tag', {}, t(g.homed ? 'homing.new' : 'relay.soFar', { n: lamps(p.lanterns) }))) : h('p.tag', {}, t('relay.how'))) : last ? h('ol.board', {}, p.ranking.map((r) => line(r, { fresh: r.who === last.who }))) : p.round ? crowd(p) : how(S)), row, () => (one && p.lanterns ? g.quit() : g.together())); if (c.on) c.reader.meet();
-  const now = { row, way: row.kind, age: 0, ready, pause: last && c.on ? (one ? 2 : 2.6) : .5, say, need: '', want: '', since: 0 }; turning(now, 0, g, c, c.reader); return now;       // the one who has just landed is still there, perhaps with both arms in the air: the next ride waits a moment, and the page says so from its first picture on
+  const g = S.game, p = g.party, c = g.camera, last = p.rides.at(-1), one = p.relay, fresh = !last && !p.round, ways = ['gentle', 'standard'].map((level, i) => ({ label: t((one ? ['relay.gently', 'relay.take'] : ['party.gently', 'party.fly'])[i]), off: true, go: () => g.setOut(level) }));
+  // The way back stands to the left as on the pages before. In front of a camera only until somebody has flown: a child that plays with its arms shall not end the round of all the others.
+  const leave = fresh ? { label: t('back'), free: true, go: () => g.crewOf(p.size) } : one ? out(S) : other(S), items = fresh || !c.on ? [leave, ...ways] : ways, row = lead(S, items, items.length - (g.level === 'gentle' ? 2 : 1), null, { eager: true });       // how you flew the last time is lit
+  page(S, 'turn', 'hall', corner(S, 'turn'), h('div.show.turns', {}, h('small.label', {}, one ? t('relay.menu') : `${t('party.round', { n: p.round + 1 })} · ${placeName(roundCourse(p.round).world)}`), h('h2.call', {}, pill(p.now), ' ', t(last ? 'party.turn' : 'party.first')), one ? (p.lanterns ? h('div.lit', {}, string(p), h('p.tag', {}, t(g.homed ? 'homing.new' : 'relay.soFar', { n: lamps(p.lanterns) }))) : h('p.tag', {}, t('relay.how'))) : last ? h('ol.board', {}, p.ranking.map((r) => line(r, { fresh: r.who === last.who }))) : p.round ? crowd(p) : how(S)), row, leave.go); if (c.on) c.reader.meet();
+  const now = { row, way: row.kind, age: 0, ready, pause: last && c.on ? (one ? 2 : 2.6) : .5, say: items.map((it) => it.label), need: '', want: '', since: 0 }; turning(now, 0, g, c, c.reader); return now;       // the one who has just landed is still there, perhaps with both arms in the air: the next ride waits a moment, and the page says so from its first picture on
 }
 /** Everybody has flown. The places are called from the last to the first. shown: they have been called already. */
 export function rankPage(S, shown) {
-  const g = S.game, p = g.party, all = p.ranking, best = all.filter((r) => r.place === 1), sum = effort(all), step = .55, end = all.length * step + .2, next = { label: t('party.more'), note: placeName(roundCourse(p.round + 1).world), off: !shown, go: () => g.nextRound() }, row = lead(S, [{ label: t('leave'), go: () => g.title() }, next, { label: t('party.count'), go: () => g.together() }], 1);
+  const g = S.game, p = g.party, all = p.ranking, best = all.filter((r) => r.place === 1), sum = effort(all), step = .55, end = all.length * step + .2, next = { label: t('party.more'), note: placeName(roundCourse(p.round + 1).world), off: !shown, go: () => g.nextRound() }, row = lead(S, [out(S), next, other(S)], 1);
   page(S, 'rank', 'hall', corner(S, 'rank'), h('div.show.turns' + (shown ? '' : '.calls'), {}, h('small.label', {}, t('party.round', { n: p.round + 1 }), sum.seconds ? ` · ${t('moved.all', { time: spell(sum.seconds) })}` : null), h('h2.call', { style: { animationDelay: end + 's' } }, best.length > 1 ? t('party.tie') : [pill(best[0].who), ' ', t('party.wins')]), h('ol.board', {}, all.map((r, i) => line(r, { did: r.did, fresh: !shown, at: (all.length - 1 - i) * step, wins: p.round || best.length > 1 ? p.wins[r.who] : 0 })))), row, () => g.title());
   return { row, way: row.kind, age: shown ? 99 : 0, next, end, step, rung: shown ? all.length : 0 };
 }
 
 /** The light has gone out: what all of you have done together. Nobody is first here, and nobody last. */
 export function relayPage(S, shown) {
-  const g = S.game, p = g.party, n = p.lanterns, sum = effort(p.shares), next = { label: t('again'), note: t('relay.begins', { name: playerName(p.now) }), off: !shown, go: () => g.share(true) }, row = lead(S, [{ label: t('leave'), go: () => g.title() }, next, { label: t('party.count'), go: () => g.together() }], 1);
+  const g = S.game, p = g.party, n = p.lanterns, sum = effort(p.shares), next = { label: t('again'), note: t('relay.begins', { name: playerName(p.now) }), off: !shown, go: () => g.share(true) }, row = lead(S, [out(S), next, other(S)], 1);
   page(S, 'relay', 'hall', corner(S, 'relay'), h('div.show.turns', {}, h('small.label', {}, sum.seconds ? t('moved.all', { time: spell(sum.seconds) }) : t('relay.menu'), g.news.best && n ? h('span.flag', {}, t('newBest')) : null), h('h2.call', {}, n ? t('relay.done', { n: lamps(n) }) : t('relay.none')), h('ol.board.shares', {}, p.shares.filter((a) => a.legs).map((a) => h('li', {}, h('i.token', { style: { background: TEAM[a.who].sign } }), called(a, a.did), a.lanterns > ROOM ? h('strong', {}, icon('lamp'), a.lanterns) : beads(p.legs.filter((l) => l.who === a.who).flatMap((l) => Array(l.lanterns).fill({ storm: l.lanterns > 1 }))), h('em', {}, a.did.seconds ? spell(a.did.seconds) : t('metres', { n: num(a.metres) }))))), homing(g)), row, () => g.title()); return { row, way: row.kind, age: shown ? 99 : 0, next, end: .9 };
 }
 /** What the lanterns are for: every one shows the lost family of the whale the way home. */
@@ -76,7 +78,7 @@ export function tell(S, p, dt) {
 }
 /** The bottom row says the next step, until whoever stands there stands well. Then there are two ways to set out. */
 function turning(p, dt, g, c, r) {
-  const row = p.row, wait = (label, note) => { row.hold(true, true); row.tell(label, note, { off: true, move: 'still' }); }, go = (note, off = false) => { row.hold(off); row.tell(p.say[row.at], note, { off }); };
+  const row = p.row, wait = (label, note) => { row.hold(true, true); row.tell(label, note, { off: true, move: 'still' }); }, go = (note, off = false) => { row.hold(off); if (!row.items[row.at].free) row.tell(p.say[row.at], note, { off }); };
   if (!p.ready) p.age = Math.min(p.age, p.pause - .1); if (!c.on) return go(p.way === 'touch' && g.party.rides.length ? t('party.pass') : '', p.age < p.pause); const k = c.kind, others = g.party.rides.length > 0, need = fit(k, r.seen ? r.points : null, c.aspect); if (need !== p.need) { p.need = need; p.since = 0; } p.since += dt; if (p.since > .3) p.want = p.need;
   if (p.age < p.pause) { r.meet(); wait(t('party.swap'), t('party.aside')); } else if (!r.seen) wait(t(`far.come.${k}`), k === 'body' && others ? t('party.aside') : ''); else if (!r.settled) wait(t(`far.do.still.${k}`), t(`far.do.stillNote.${k}`)); else go(r.wide && !g.wave.ready ? t(`far.first.${k}`) : p.want ? t(`far.fit.${p.want}`) : k === 'body' && others && p.age > 9 ? t('party.aside') : '');       // still here: perhaps the camera follows somebody beside them
 }

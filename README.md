@@ -1,6 +1,6 @@
 # Cloudstride: Ride the Wind
 
-[![A traveler in a green cloak spreads their arms on a stone road that winds towards floating gardens](assets/cover.jpg)](https://yibo.work/)
+[![A traveller in a green cloak spreads their arms on a stone road that winds towards floating gardens](assets/cover.jpg)](https://yibo.work/)
 
 **[Play it in your browser](https://yibo.work/)**. Phone, tablet or computer, free, nothing to install. English and Chinese.
 
@@ -10,11 +10,11 @@ The wind is not your enemy. Lean into it and it carries you. Follow the last lig
 
 ## Play with your body
 
-Choose **Play with your body** on the title page and stand in front of a camera. Lean, and the traveler leans. Open your arms, and they take off; keep them open to glide. Squat, and they duck under whatever bars the way. Sitting works too, and so does a single hand.
+Choose **Play with your body** on the title page and stand in front of a camera. Lean, and the traveller leans. Open your arms, and they take off; keep them open to glide. Squat, and they duck under whatever bars the way. Sitting works too, and so does a single hand.
 
 - Every page can be read and used from two metres away, so you never have to walk back to the computer: stretch one arm out to choose, open both arms to press.
 - At the finish you strike a pose, and it becomes a constellation.
-- After a ride you read how long you have moved, how often you opened your arms and how often you squatted, and your traveler keeps the sum of today. Give the traveler a weight, and it adds about how many kilocalories that was: a rough estimate, made for adults. All of it stays on your own device.
+- After a ride you read how long you have moved, how often you opened your arms and how often you squatted, and your traveller keeps the sum of today. Give the traveller a weight, and it adds about how many kilocalories that was: a rough estimate, made for adults. All of it stays on your own device.
 - The picture is read on your own device. It is never stored or sent anywhere.
 
 ## How to play
@@ -38,13 +38,13 @@ Choose **Play with your body** on the title page and stand in front of a camera.
 
 Pick what you feel like, run or fly: both rows open stage by stage, and you can change over after every one.
 
-- **Six skyways** of 45 to 90 seconds. Each world brings something new: rivers of wind, arches, low beams to duck under with gaps to leap in between, swaying bridges, banks of smoke that hide what comes next, tilting ground, low gravity.
+- **Six skyways** of 45 to 90 seconds. Each world brings something new: rivers of wind, arches, walls to duck under, low bars with loose stones behind them where you duck first and then leap, swaying bridges, banks of smoke that hide what comes next, tilting ground, low gravity.
 - **Six flights** without any ground, only wind, rings and rock spires: one above every world.
 - **Play together**, two to four people on one device, in one of two ways:
   - **Lantern relay**: you carry one light between you. Light a beacon, hand it on, and see how far you get with the petals you share. There are no ranks.
-  - **Compete**: everyone flies the same sky in turn, and whoever flew before you comes along as a see-through figure in their own colour.
+  - **Compete**: everyone flies the same sky in turn, and whoever flew before you comes along as a see-through figure in their own colour. Three petals each: when yours are gone, the next one flies.
 - **The cloud whale.** It swallowed the colours of the sky, and yet it catches you whenever you fall. It surfaces once in every stage, and in a flight it swims along beside you for a while. Why it did it is for you to find out.
-- **Voices**: a narrator and three travelers, each with a mind of their own, speak English. Subtitles in English or Chinese. In front of the camera they tell you what to do next.
+- **Voices**: a narrator and three travellers, each with a mind of their own, speak English. Subtitles in English or Chinese. In front of the camera they tell you what to do next.
 - **The Windway of the Day**, endless, new every day and the same for everyone. Carry your light from beacon to beacon, and after each one choose a ring: a calm wind lights one lantern and gives a petal back, a storm lights two, with rain, smoke, narrow paths and lightning far away. Behind every ring waits another kind of way: standing stones, broken isles, low gates, crosswinds, hanging bridges, a flock of birds. The game first decides what your body shall do next, and only then builds the ground that makes you do it. Every lantern shows the lost family of the whale the way home.
 - **Challenge links**: a friend opens your link and races your recorded flight.
 - **Two levels**, Gentle and Standard, one button apart. In Standard the wind holds you less from stage to stage, and not at all on the endless way. When you play together, everyone picks their own. And a setting for less motion.
@@ -52,7 +52,7 @@ Pick what you feel like, run or fly: both rows open stage by stage, and you can 
 ## How it is made
 
 - Plain JavaScript modules and [three.js](https://threejs.org) r169. No build step, no game server, no accounts and no tracking in the game. Progress stays in your browser.
-- The three travelers and the cloud whale were drawn with image models in [Meshy](https://www.meshy.ai) and sculpted with [Hyper3D Rodin](https://hyper3d.ai). Their running, leaping and gliding, the long cloak, the hair and the skirts are computed live in the wind of the game, and so are the jaw, the fins and the tail of the whale.
+- The three travellers and the cloud whale were drawn with image models in [Meshy](https://www.meshy.ai) and sculpted with [Hyper3D Rodin](https://hyper3d.ai). Their running, leaping and gliding, the long cloak, the hair and the skirts are computed live in the wind of the game, and so are the jaw, the fins and the tail of the whale.
 - Body and hand control uses [MediaPipe](https://github.com/google-ai-edge/mediapipe), served with the game and loaded only when you ask for it.
 - The voices and the calls of the whale were made with [ElevenLabs](https://elevenlabs.io). The game plays the calls like an instrument: each one is tuned to the harmony of the music at that very moment.
 - The birds, the water and the wind of the six worlds and the thunder far away were made with ElevenLabs as well. Everything else is computed in the browser: six pieces of music on one theme, the rain and the growl of a storm, and gusts you hear from the side they blow from.

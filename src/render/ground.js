@@ -61,21 +61,26 @@ function slab(bevel = .06) {
 }
 // Swaying and tilting ground moves in the vertex shader around the centre line of the path.
 const MOVE = 'attribute vec3 aMid;attribute vec3 aSide;uniform float uShift,uTilt;vec3 ride(vec3 w){vec3 r=w-aMid;float a=dot(r,aSide),b=r.y,c=cos(uTilt),s=sin(uTilt);vec3 along=r-aSide*a-vec3(0.,b,0.);return aMid+along+aSide*(a*c+b*s+uShift)+vec3(0.,b*c-a*s,0.);}';
-function groundMaterial(uniforms, surface, kind) {
+/** Loose stones (uLoose, see LINTEL in core/course.js) lie apart, are cracked, and give way a little under your feet. uGone: seconds since somebody came down on them at uAt: one after the other they turn and fall. */
+function groundMaterial(uniforms, surface) {
   const st = STYLE[surface];
   return painted({
     uniforms: { ...uniforms, uMap: { value: tileMap(surface) }, uGlow: { value: st.glow || 0 }, uLine: { value: new T.Color(st.line) } }, side: T.FrontSide,
-    vertexShader: `${MOVE}attribute float aCap;attribute float aVar;varying vec2 vUv,vCell;varying vec3 vN,vWorld,vTint,vView;varying float vCap;
-    void main(){vUv=uv;vCell=vec2(mod(aVar,2.),floor(aVar*.5));vCap=aCap;vTint=instanceColor;vN=normalize(mat3(instanceMatrix)*normal);vec3 w=ride((instanceMatrix*vec4(position,1.)).xyz);vWorld=w;vec4 p=viewMatrix*vec4(w,1.);vView=normalize(cameraPosition-w);gl_Position=projectionMatrix*p;}`,
-    fragmentShader: `uniform sampler2D uMap;uniform float uGlow;uniform vec3 uLine;varying vec2 vUv,vCell;varying vec3 vN,vWorld,vTint,vView;varying float vCap;${PAINT}${NOISE}
+    vertexShader: `${MOVE}attribute float aCap;attribute float aVar;uniform float uLoose,uGone;uniform vec3 uAt,uPlayer;varying vec2 vUv,vCell;varying vec3 vN,vWorld,vTint,vView;varying float vCap;
+    void main(){vUv=uv;vCell=vec2(mod(aVar,2.),floor(aVar*.5));vCap=aCap;vTint=instanceColor;vN=normalize(mat3(instanceMatrix)*normal);vec3 w=ride((instanceMatrix*vec4(position,1.)).xyz);
+     if(uLoose>0.){vec3 mid=instanceMatrix[3].xyz;vec2 off=mid.xz-uPlayer.xz;float r=fract(sin(dot(mid.xz,vec2(12.9898,78.233)))*43758.5453),t=max(0.,uGone-distance(mid,uAt)*.045-r*.10),a=t*(1.2+2.6*r)*(r>.5?1.:-1.);vec3 q=w-mid;q=q*cos(a)+cross(aSide,q)*sin(a)+aSide*dot(aSide,q)*(1.-cos(a));w=mid+q;w.y-=exp(-dot(off,off)*.55)*.06+t*t*8.;}
+     vWorld=w;vec4 p=viewMatrix*vec4(w,1.);vView=normalize(cameraPosition-w);gl_Position=projectionMatrix*p;}`,
+    fragmentShader: `uniform sampler2D uMap;uniform float uGlow,uLoose;uniform vec3 uLine;varying vec2 vUv,vCell;varying vec3 vN,vWorld,vTint,vView;varying float vCap;${PAINT}${NOISE}
     void main(){vec2 uv=clamp(vUv,vec2(.015),vec2(.985));vec3 t=texture2D(uMap,(uv+vCell)*.5).rgb;vec3 c=vTint*mix(vec3(.80),t,vCap>.5?1.:.35);
      vec2 e=min(vUv,1.-vUv);float seam=smoothstep(0.,.10,min(e.x,e.y));if(vCap>.5)c*=.74+.26*seam;float brush=fbm(vWorld.xz*1.3);c*=.90+.22*brush;
+     float crack=0.;if(uLoose>0.&&vCap>.5){vec2 q=vUv*vec2(2.6,2.2)+vTint.xy*37.+vCell*5.;crack=max(1.-smoothstep(.012,.05,abs(vn(q)-.5)),.8*(1.-smoothstep(.01,.045,abs(vn(q*1.9+11.)-.5))));c*=(1.-.66*crack)*.94;}
      vec3 col=daylight(c,normalize(vN),vView);if(vCap<.3)col*=.62;
      col+=uGlow*uLine*(.10+.5*(1.-seam)*step(.5,vCap))*(.8+.2*sin(uTime*1.7+vWorld.z*.4));
      float d=distance(vWorld.xz,uPlayer.xz);col+=uAccent*exp(-d*d*.55)*(.10+.34*uFlow)*step(.5,vCap);
      gl_FragColor=vec4(air(col,vWorld,12.),1.);${OUT}}`,
   });
 }
+const STILL = () => ({ uLoose: { value: 0 }, uGone: { value: 0 }, uAt: { value: new T.Vector3() } });
 const SLAB = slab(.05), KERB = slab(.12);
 const plantMaterials = new Map();
 function plantMaterial(surface, uniforms) {
@@ -96,11 +101,15 @@ export class Ground {
   reset(course, route) { this.making?.return(); this.making = null; this.course = course; this.route = route; for (const it of this.items) dispose(it.root); this.items = []; this.next = this.done = 0; }
   /** The ground of another world is painted and handed to the graphics card while you are still in this one, a little at a time. */
   expect(world, renderer) { const { surface } = WORLDS[world]; [tileMap, plantMap].forEach((paint, i) => { setTimeout(() => paint(surface), 150 + i * 300); setTimeout(() => renderer?.initTexture(paint(surface)), 300 + i * 300); }); }
+  /** Somebody has come down on loose stones, and they fall; or the wind puts them back into their place, because whoever fell is carried back to them. */
+  sink(id, at) { const it = this.items.find((i) => i.floor.id === id); if (it) { it.uniforms.uGone.value = .001; it.uniforms.uAt.value.copy(at); it.mends = false; } }
+  mend() { for (const it of this.items) if (it.uniforms.uGone?.value) { it.mends = true; it.uniforms.uGone.value = Math.min(it.uniforms.uGone.value, 1.7); } }
   /** Build what comes into sight, drop what is long past. One piece a picture; and of a long one that is still far away only a part, or everything would wait for it. */
-  update(run, s, ahead = 175) {
+  update(run, s, dt = 0, ahead = 175) {
     const list = this.course.floors; while (!this.making && this.next < list.length && list[this.next].b < s - 70) this.next++;       // a ride may begin in the middle of a way
     const f = list[this.next]; if (this.making || (f && f.a < s + ahead)) { const m = this.making ||= this.build(f), hurry = this.done < 3 || f.a < s + 90; let part = m.next(); while (hurry && !part.done) part = m.next(); if (part.done) { this.items.push(part.value); this.making = null; this.next++; this.done++; } }
     if (this.items.length > 1 && this.items[0].floor.b < s - 70 && run.phase === 'run') dispose(this.items.shift().root);
+    for (const it of this.items) { const u = it.uniforms.uGone; if (u?.value) u.value = it.mends ? Math.max(0, u.value - dt * 2.3) : u.value + dt; }
     for (const it of this.items) if (it.floor.sway || it.floor.tilt) { it.uniforms.uShift.value = run.shift(it.floor); it.uniforms.uTilt.value = run.slope(it.floor); }
   }
   frame(s) { const p = this.route.at(s); return { mid: [p.X, p.h, p.Z], side: [Math.cos(p.yaw), 0, Math.sin(p.yaw)], yaw: p.yaw, pitch: Math.atan(p.pitch) }; }
@@ -113,22 +122,23 @@ export class Ground {
     const t = this.temp; t.position.set(frame.mid[0] + frame.side[0] * x, frame.mid[1] + y, frame.mid[2] + frame.side[2] * x); t.rotation.set(pitch, -frame.yaw + yaw, roll, 'YXZ'); t.scale.set(...scale); t.updateMatrix(); return t.matrix.clone();
   }
   *build(f) {
-    const world = f.world, surface = WORLDS[world].surface, st = STYLE[surface], root = new T.Group(), len = f.b - f.a, uniforms = { uShift: { value: 0 }, uTilt: { value: 0 }, still: !(f.sway || f.tilt) }, r = (i) => hash(i * 1.913 + f.a * 3.7), long = len > 30; let whole = false;
-    try { this.root.add(root); const tilesList = [], kerbs = [], plantsList = [], base = new T.Color(st.base), kerbC = new T.Color(st.kerb), shared = { uShift: uniforms.uShift, uTilt: uniforms.uTilt, still: uniforms.still }; delete uniforms.still;
+    const world = f.world, surface = WORLDS[world].surface, st = STYLE[surface], root = new T.Group(), len = f.b - f.a, uniforms = { uShift: { value: 0 }, uTilt: { value: 0 }, still: !(f.sway || f.tilt) }, loose = !!f.loose, apart = loose ? .88 : 1, r = (i) => hash(i * 1.913 + f.a * 3.7), long = len > 30; let whole = false;
+    try { this.root.add(root); const tilesList = [], kerbs = [], plantsList = [], base = new T.Color(st.base), kerbC = new T.Color(st.kerb), shared = { uShift: uniforms.uShift, uTilt: uniforms.uTilt, still: uniforms.still }, tread = { ...shared, ...STILL() }, lost = (i, rim) => loose && r(i * 2.7 + 61) < (rim ? .16 : .03); if (loose) tread.uLoose.value = 1; delete uniforms.still;       // lost: some of the loose stones are missing already, mostly at the rim
     // --- the walking surface
     if (st.lay === 'plank') {
       const step = .56; for (let d = 0, i = 0; d < len - .1; d += step, i++) {
-        const L = Math.min(step, len - d) - .05, fr = this.frame(f.a + d + step / 2), over = .16 + r(i) * .16, w = f.w + over; tilesList.push({ frame: fr, matrix: this.put(fr, f.x + (r(i + 9) - .5) * .14, .0 + (r(i + 5) - .5) * .03, [w, .13, L], { yaw: (r(i + 3) - .5) * .05, roll: (r(i + 8) - .5) * .018 }), tint: base.clone().multiplyScalar(1 - st.vary / 2 + r(i + 1) * st.vary), v: Math.floor(r(i + 2) * 4) });
+        if (lost(i, false)) continue; const L = (Math.min(step, len - d) - .05) * (loose ? .74 : 1), fr = this.frame(f.a + d + step / 2), over = .16 + r(i) * .16, w = (f.w + over) * (loose ? .9 + r(i + 21) * .12 : 1); tilesList.push({ frame: fr, matrix: this.put(fr, f.x + (r(i + 9) - .5) * (loose ? .34 : .14), .0 + (r(i + 5) - .5) * (loose ? .07 : .03), [w, .13, L], { yaw: (r(i + 3) - .5) * (loose ? .15 : .05), roll: (r(i + 8) - .5) * (loose ? .05 : .018) }), tint: base.clone().multiplyScalar(1 - st.vary / 2 + r(i + 1) * st.vary), v: Math.floor(r(i + 2) * 4) });
       }
     } else {
       const step = 1.18, cols = Math.max(1, Math.round(f.w / 1.18)); for (let d = 0, i = 0; d < len - .2; d += step, i++) {
         const L = Math.min(step, len - d) - .045, fr = this.frame(f.a + d + step / 2); let x = -f.w / 2; const parts = []; let sum = 0; for (let c = 0; c < cols; c++) { const k = .78 + r(i * 7 + c) * .44; parts.push(k); sum += k; }
-        for (let c = 0; c < cols; c++) { const w = parts[c] / sum * f.w; tilesList.push({ frame: fr, matrix: this.put(fr, f.x + x + w / 2, (r(i * 5 + c + 2) - .5) * .035, [w - .045, .24, L], { yaw: (r(i + c * 3) - .5) * .02 }), tint: base.clone().multiplyScalar(1 - st.vary / 2 + r(i * 3 + c + 11) * st.vary), v: r(i * 11 + c) > .86 ? 3 : Math.floor(r(i * 13 + c) * 3) }); x += w; }
+        for (let c = 0; c < cols; c++) { const w = parts[c] / sum * f.w; if (lost(i * 9 + c, !c || c === cols - 1)) { x += w; continue; } tilesList.push({ frame: fr, matrix: this.put(fr, f.x + x + w / 2, (r(i * 5 + c + 2) - .5) * (loose ? .10 : .035), [(w - .045) * apart, loose ? .3 : .24, L * apart], { yaw: (r(i + c * 3) - .5) * (loose ? .16 : .02), roll: loose ? (r(i * 4 + c + 7) - .5) * .09 : 0 }), tint: base.clone().multiplyScalar(1 - st.vary / 2 + r(i * 3 + c + 11) * st.vary), v: r(i * 11 + c) > .86 ? 3 : Math.floor(r(i * 13 + c) * 3) }); x += w; }
       }
     }
     // --- kerbs, with an inlaid line of metal or light
-    if (!st.rope) for (const side of [-1, 1]) for (let d = 0, i = 0; d < len - .2; d += .94, i++) { const fr = this.frame(f.a + d + .47); kerbs.push({ frame: fr, matrix: this.put(fr, f.x + side * (f.w / 2 + .07), .07 + r(i + side * 7) * .03, [.2, .34, Math.min(.94, len - d) - .035]), tint: kerbC.clone().multiplyScalar(.92 + r(i + 40) * .14), v: 0 }); }
-    const material = groundMaterial(shared, surface); for (const m of [this.instanced(SLAB, material, tilesList, 'tiles'), this.instanced(KERB, material, kerbs, 'kerbs')]) if (m) root.add(m);
+    if (!st.rope && !loose) for (const side of [-1, 1]) for (let d = 0, i = 0; d < len - .2; d += .94, i++) { const fr = this.frame(f.a + d + .47); kerbs.push({ frame: fr, matrix: this.put(fr, f.x + side * (f.w / 2 + .07), .07 + r(i + side * 7) * .03, [.2, .34, Math.min(.94, len - d) - .035]), tint: kerbC.clone().multiplyScalar(.92 + r(i + 40) * .14), v: 0 }); }
+    const material = groundMaterial(tread, surface); for (const m of [this.instanced(SLAB, material, tilesList, 'tiles'), this.instanced(KERB, material, kerbs, 'kerbs')]) if (m) root.add(m);
+    if (loose) { Object.assign(uniforms, { uGone: tread.uGone, uAt: tread.uAt }); whole = true; return { floor: f, root, uniforms }; }       // nothing holds them together, and nothing grows there
     for (const strand of this.edge(f, st, shared)) { if (long) yield; root.add(strand); } if (long) yield; if (!st.thin) { root.add(this.under(f, st, shared)); if (long) yield; }
     // --- living things on the edge
     const many = Math.floor(len * 1.5 * st.density); for (let i = 0; i < many; i++) {

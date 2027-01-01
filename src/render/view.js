@@ -87,7 +87,7 @@ export class View {
     tr.update(dt, { want, speed: run.v, vx: run.vx, vy: run.grounded ? 0 : run.vy, lean: run.lean, wind: run.windForce, flow: run.flow, time: this.time, stride: this.stride, calm: still && !cheer, light: this.low, you: cheer ? null : you && run.furled ? FURLED : you });
     const ground = run.phase === 'lost' ? null : run.floorAt(s, lx, .3); this.shadow.visible = !!ground; if (ground) { r.place(s, lx, .02 - (lx - ground.x) * Math.sin(tilt) + (run.y < .02 ? .01 : 0), this.shadow.position); const k = 1 / (1 + ly * .45); this.shadow.rotation.set(-Math.PI / 2, 0, 0); this.shadow.scale.set(1.25 * (1.3 - .3 * k), 1.0 * (1.3 - .3 * k), 1); this.shadow.material.opacity = .62 * k; }
     G.uPlayer.value.copy(tr.root.position); this.cameraRig(dt, run, s, lx, ly, at, still);
-    this.ground.update(run, s); this.lights.update(this, run); this.wind.update(this, run, WORLDS[this.world].wind); this.trail.update(this, run); this.things.update(this, run); this.arc.update(dt, this, run); this.storm.update(dt, this, run); this.smoke.update(this, run); this.shade.update(dt, this, run); this.seed.update(dt, this, tr.root.position, this.flow, run.lean, run.low); this.fx.update(dt, this, run, tr); this.whale.update(this, run, (run.lostX || 0) + (run.side || 0) * 1.4); this.sky.update(dt, this);
+    this.ground.update(run, s, dt); this.lights.update(this, run); this.wind.update(this, run, WORLDS[this.world].wind); this.trail.update(this, run); this.things.update(this, run); this.arc.update(dt, this, run); this.storm.update(dt, this, run); this.smoke.update(this, run); this.shade.update(dt, this, run); this.seed.update(dt, this, tr.root.position, this.flow, run.lean, run.low); this.fx.update(dt, this, run, tr); this.whale.update(this, run, (run.lostX || 0) + (run.side || 0) * 1.4); this.sky.update(dt, this);
     this.veil = approach(this.veil, this.veilGoal, 5, dt); if (this.linked !== this.course) { this.linked = this.course; this.finish.link(this.scene, this.camera); } this.finish.render(this.scene, this.camera, { rush: this.calm || this.low ? 0 : this.rush, veil: this.veil });
   }
   /** The colours come back: from where they already are they bleed on into the grey, with no flash and nothing that runs across the picture. to: how much of the sky they fill, long: in how many seconds. */
@@ -132,9 +132,12 @@ export class View {
       case 'under': fx.spark(this.w.copy(p).setY(p.y + 1.1), { n: this.low ? 8 : 16, speed: 4, up: .5, size: .24, life: .6, tone, bright: 1.7, spread: 1.4, along }); this.kick = Math.max(this.kick, .3); break;
       case 'duck': fx.spark(feet, { n: 10, speed: 2.6, up: .5, size: .26, life: .45, tone, bright: 1.1, spread: .7, along }); break;
       case 'close': fx.spark(this.w.copy(p).setY(p.y + 1.1), { n: 8, speed: 3, up: .4, size: .16, life: .4, tone: 0xffffff, along }); break;
-      case 'bump': this.shake(.62); fx.spark(this.w.copy(p).setY(p.y + 1.1), { n: 18, speed: 4, up: 1.6, size: .26, life: .8, tone: e.what === 'bird' ? 0x9fe0d0 : 0xe8dcc0, bright: .95, kind: 1, along }); break;
+      case 'hurdle': fx.spark(feet, { n: 12, speed: 3, up: .5, size: .22, life: .5, tone, bright: 1.6, along }); this.kick = Math.max(this.kick, .2); break;
+      case 'creak': fx.spark(feet, { n: 8, speed: 1.8, up: -.6, size: .2, life: .6, tone: 0xe8dcc0, bright: .9, kind: 1, along }); break;
+      case 'sink': this.ground.sink(e.id, p); this.shake(.55); this.traveler.squash = 1; fx.spark(feet, { n: this.low ? 16 : 34, speed: 4.6, up: 2.4, size: .30, life: 1, tone: 0xe8dcc0, bright: .95, spread: 1.2, kind: 1, gravity: -9, along }); fx.ring(feet, 0xffffff, 3.4); break;
+      case 'bump': this.shake(e.what === 'wall' ? .85 : .62); fx.spark(this.w.copy(p).setY(p.y + 1.1), { n: e.what === 'wall' ? 34 : 18, speed: 4, up: 1.6, size: .26, life: .8, tone: e.what === 'bird' ? 0x9fe0d0 : 0xe8dcc0, bright: .95, kind: 1, along }); break;
       case 'fall': this.shake(.3); break;
-      case 'spout': this.shake(.35); fx.spark(p, { n: 40, speed: 5, up: 6, size: .5, life: 1.1, tone: 0xd9f6ff, bright: 1.1, spread: 1.4, gravity: -7 }); break;
+      case 'spout': this.ground.mend(); this.shake(.35); fx.spark(p, { n: 40, speed: 5, up: 6, size: .5, life: 1.1, tone: 0xd9f6ff, bright: 1.1, spread: 1.4, gravity: -7 }); break;
       case 'caught': fx.ring(feet, 0xd9f6ff, 3.5); break;
       case 'mult': fx.ring(this.w.copy(p).setY(p.y + 1), a, 2.6, { flat: false, camera: this.camera }); break;
       case 'petal': fx.spark(this.w.copy(p).setY(p.y + 1.2), { n: 16, speed: 2.6, up: 1.6, size: .30, life: 1.2, tone: 0xffb8cc, bright: 1.1, kind: 1, along }); break;

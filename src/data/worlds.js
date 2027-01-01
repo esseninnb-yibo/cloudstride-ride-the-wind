@@ -42,19 +42,19 @@ const SKYWAYS = [
     .weave(16, 1.1, .5).updraft({ top: 5.6, sway: 1.5, waves: 1.5, feather: 0 })
     .mark('whale').wind(48, 1, 7.2).feather(3, -1.45).gap(4.6).mark('home').weave(24, 1.2, 1).end(),
 
-  // 3. Thread the arches, choose a lane, dodge the old columns, and duck under the broken ones: down, up and over, and down again. And the first smoke, with room behind it.
+  // 3. Thread the arches, choose a lane, dodge the old columns, and duck under the broken ones: under a wall, over a gap, and a low bar that you may leap over as well. And the first smoke, with room behind it.
   (slim) => new Course({ seed: 37, speed: 9.7, width: 3.5, world: 2, brim: BRIM[2], slim, clear: CLEAR[2] })
     .prompt('gate').gate(0).gate(.8).gate(-.8).rest(5)
     .slalom(4, 14.6, 1).line(3).gap(4.6, { dx: .6 }).gate(.7)
     .prompt('split').rest(6).split(30, 1).weave(18, 1.1, .5)
-    .wind(34, -1, 6.8).gap(4.8, { dx: 1, feather: 0 }).prompt('duck', -8).line(3.33).dance('djd')
+    .wind(34, -1, 6.8).gap(4.8, { dx: 1, feather: 0 }).prompt('duck', -8).line(3.33).dance('djl')
     .split(32, -1, { feather: true }).prompt('smoke', -2).smoke('side', 6).gate(0, 11)
     .gale(34, 1, 6.2).gate(-.6, 14).gate(.5, 14).run(8)
     .glide(9, { dx: -1, land: 14.6 }).gap(4.6, { dx: 1 }).mark('whale').smoke('side', 7.3).slalom(3, 14.6, 1)
     .beam(22, 1.35).wind(32, -1, 7.4).feather(5, 1.4).smoke('side', 7).gate(.9).gate(-.9)
     .mark('home').gate(0).end(),
 
-  // 4. Swaying bridges, branches overhead, birds in the mist. The mist hides an edge, too. Behind the whale the wind rises after the first branch and carries you past the second: against it nobody would get round.
+  // 4. Swaying bridges, branches overhead, birds in the mist. The mist hides an edge, too. And the first loose stones, in plain sight: duck under the bar, then leap. Behind the whale the wind rises after the first branch and carries you past the second: against it nobody would get round.
   (slim) => new Course({ seed: 41, speed: 10, width: 3.3, world: 3, brim: BRIM[3], slim, clear: CLEAR[3] })
     .weave(18, 1, 1).prompt('branch').branches(3, 17, 1).line(2.6)
     .gap(4.6).sway(.7, 1.1).weave(30, .7, 1).sway()
@@ -62,7 +62,7 @@ const SKYWAYS = [
     .beam(24, 1.3).gap(4.8, { feather: 0 }).wind(34, 1, 7)
     .smoke('side', 7.6).branches(2, 16.4, -1).prompt('stay', -12).under(1, 28, { row: 4, close: 3.4 }).updraft({ top: 5.2, sway: 1.4, waves: 1, feather: .9 })
     .sway(.95, 1.25, 1).run(4).gap(4.6, { land: 12.4 }).birds(2, 13, 1).sway()
-    .birds(2, 13, -1).smoke('duck', 8).dance('dgd', { dx: 1, lead: .8 })
+    .birds(2, 13, -1).smoke('duck', 8).dance('dgtj', { dx: 1, lead: .8, warn: true })
     .mark('whale').branches(1, 17, -1).gale(22, -1, 5.8).branches(1, 17, 1).run(5.1)
     .beam(20, 1.2).feather(4, -1.35).weave(17, 1.1, 1).smoke('leap').gap(4.8, { dx: -1, land: 12.4 })
     .mark('home').birds(2, 13, 1).end(),
@@ -76,7 +76,7 @@ const SKYWAYS = [
     .updraft({ top: 5.4, sway: 1.5, waves: 1.5, feather: -1 })
     .smoke('side', 8.4).slalom(4, 12.5, 1).wind(26, -1, 7.4, { settle: 0 }).wind(26, 1, 7.4)
     .smoke('leap').stones(3, { stone: 17, gap: 4.6, zig: 1 }).feather(2, 1.35)
-    .smoke('duck', 6.4).dance('sjdjd', { gap: 4.6, dx: 1, close: 3.6, lead: .62 })
+    .smoke('duck', 6.4).dance('sjtjd', { gap: 4.6, dx: 1, close: 3.6, lead: .62 })
     .mark('whale').gale(28, -1, 7).run(7).glide(9.4, { feather: .8, land: 14 })
     .split(28, 1).wind(44, 1, 8.4).smoke('leap').gap(4.8, { dx: -1 })
     .mark('home').weave(22, 1.1, 1).end(),
@@ -87,7 +87,7 @@ const SKYWAYS = [
     .wind(36, -1, 7.4).smoke('leap').stones(3, { stone: 21.6, gap: 7.2, zig: 1 })
     .gate(.8).gate(-.8).sway(.9, 1.2).weave(30, .7, 1).sway().run(3)
     .updraft({ top: 5.2, sway: 1.7, waves: 1.5, feather: 1.1 })
-    .smoke('duck', 7.4).dance('djdjd', { gap: 7.6, dx: 1.2, lead: .7 }).split(32, -1, { feather: true }).rest(6)
+    .smoke('duck', 7.4).dance('djtjd', { gap: 7.6, past: 8.6, stones: 1.5, dx: 1.2, lead: .7 }).split(32, -1, { feather: true }).rest(6)
     .gale(30, 1, 7).run(8).glide(15, { land: 14 })
     .smoke('side', 9.1).tilt(.26, 1.1).birds(2, 15, 1).tilt().run(3)
     .wind(30, 1, 8, { settle: 0 }).wind(30, -1, 8)
@@ -97,6 +97,8 @@ const SKYWAYS = [
     .line(14).end(),
 ];
 export const SKYWAY_COUNT = SKYWAYS.length;
+/** Which laying of each path this is. On another one a shadow or a challenge would run where there is no ground: whoever changes the length of a path counts on here. (4 and 6: the loose stones, 2027-01-01.) */
+export const LAID = Object.freeze([2, 2, 2, 3, 2, 3]);
 const cache = new Map();
 /** Authored courses are immutable data: build each one once. The same way in both levels; where the wind holds you, there is less ground to stand on. */
 export function skyway(id, level = 'standard') {
